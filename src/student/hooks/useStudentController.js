@@ -38,6 +38,7 @@ export function useStudentController() {
   const [sessionId, setSessionId] = useState('');
   const [assignedCode, setAssignedCode] = useState('101');
   const [selectedExamCode, setSelectedExamCode] = useState('');
+  const [practiceDeckCode, setPracticeDeckCode] = useState('');
   // Đề chính thức đã bỏ đáp án, đọc từ exam_public khi vào phòng thi (AsianSchoolCloud.startExam); không nằm trong data/*.js
   const [officialExam, setOfficialExam] = useState(null);
   const [isContactingServer, setIsContactingServer] = useState(false);
@@ -291,6 +292,7 @@ export function useStudentController() {
 
   // Danh sách câu hỏi thống nhất cho Practice Mode (1 câu mỗi lần)
   const practiceItems = useMemo(() => {
+    if (practiceSet.targeted) return window.AsianSchoolPracticePackage.practiceItems(practiceSet, practiceAnswers);
     const items = [];
     (practiceQuestions || []).forEach((q, idx) => {
       items.push({
@@ -336,7 +338,7 @@ export function useStudentController() {
       });
     });
     return items;
-  }, [grade, practiceQuestions, practiceTfQuestions, practiceEssayQuestions, practiceAnswers]);
+  }, [grade, practiceSet, practiceQuestions, practiceTfQuestions, practiceEssayQuestions, practiceAnswers]);
 
   useEffect(() => {
     if(mode!=='practice'||examState!=='in_progress'||!practiceDraftSession)return;
@@ -449,6 +451,8 @@ export function useStudentController() {
     setAssignedCode,
     selectedExamCode,
     setSelectedExamCode,
+    practiceDeckCode,
+    setPracticeDeckCode,
     officialExam,
     setOfficialExam,
     isContactingServer,

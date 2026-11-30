@@ -10,7 +10,7 @@ export default function EntryScreen() {
   const { grade, setGrade, mode, setMode, examState, fullName, setFullName, studentClass,
     setStudentClass, studentId, setStudentId, isContactingServer, examPasswordInput,
     setExamPasswordInput, showExamPassword, setShowExamPassword, showDialog, classAccessMode,
-    handleStart, handleReviewLookup, config = {}, selectedExamCode, setSelectedExamCode,
+    handleStart, handleReviewLookup, config = {}, selectedExamCode, setSelectedExamCode, practiceDeckCode, setPracticeDeckCode,
     isEmergencyLmsOverride, setIsEmergencyLmsOverride,
     showLmsMismatch, setShowLmsMismatch,
     lmsErrorCount, setLmsErrorCount } = useStudent();
@@ -457,6 +457,22 @@ export default function EntryScreen() {
                 Lượt đang làm sẽ giữ nguyên mã đề đã nhận khi em vào lại.
               </p>
             </div>
+          )}
+
+          {mode === 'practice' && ['both_open','practice_only'].includes(classAccessMode) && (
+            <section className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 p-4">
+              <label htmlFor="practice-deck-code" className="block text-sm font-bold text-blue-950">Mã bộ câu luyện ExamMatrix</label>
+              <p className="text-xs text-slate-700">Nếu giáo viên đã gửi mã, chọn đúng khối và lớp rồi dán mã vào đây.</p>
+              <div className="flex flex-wrap gap-2">
+                <input id="practice-deck-code" value={practiceDeckCode || ''} onChange={event => setPracticeDeckCode(event.target.value)}
+                  maxLength={40} disabled={isContactingServer} autoComplete="off" autoCapitalize="off" spellCheck={false}
+                  className="min-w-0 flex-1 rounded-lg border border-slate-300 p-2 font-mono text-sm" />
+                <button type="button" onClick={handleStart} disabled={isContactingServer || !practiceDeckCode?.trim()}
+                  className="rounded-lg bg-[#0267B1] px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
+                  Mở bộ câu luyện
+                </button>
+              </div>
+            </section>
           )}
 
           {/* MẬT KHẨU PHÒNG THI (KHI CHỌN CHẾ ĐỘ THI CHÍNH THỨC) */}

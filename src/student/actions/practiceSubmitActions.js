@@ -12,6 +12,18 @@ export function createPracticeSubmitActions(s) {
   // isForced: giám thị thu bài hoặc hết giờ thì nộp luôn, bỏ qua yêu cầu làm hết câu
   const handleSubmitPractice = (isForced = false) => {
     setShowSubmitModal(false);
+    if (s.practiceSet?.targeted) {
+      const api = window.AsianSchoolPracticePackage;
+      const objectiveItems = api.practiceItems(s.practiceSet, practiceAnswers).filter(q => q.type !== 'essay');
+      const missing = objectiveItems.filter(q => !q.isAnswered).length;
+      if (!isForced && config.requireAllQuestionsAnswered && missing) {
+        showDialog('Chưa làm đủ câu khách quan', `Em còn ${missing} câu cần hoàn thành.`, 'warning');
+        return;
+      }
+      setScoreResult(api.gradePractice(s.practiceSet, practiceAnswers));
+      setExamState('submitted');
+      return;
+    }
     if (!isForced && config.requireAllQuestionsAnswered) {
       const missing = [];
       practiceQuestions.forEach((q, idx) => {

@@ -841,6 +841,24 @@
     return { ...base, serverNowMs: serverNow(), exam, locked: false };
   }
 
+  async function loadPracticeDeck({ grade, studentClass, code }) {
+    const key = window.AsianSchoolPracticePackage?.normalizeDeckCode(code);
+    if (!key) throw new Error('Mã bộ luyện cần đủ 32 ký tự. Em kiểm tra lại mã giáo viên gửi.');
+    await waitForUser();
+    try {
+      const snap = await db.collection('practice_decks').doc(key).get({ source:'server' });
+      const doc = snap.exists ? snap.data() : null;
+      if (snap.metadata?.fromCache || snap.metadata?.hasPendingWrites || !doc?.active ||
+          doc.grade !== grade || doc.studentClass !== studentClass || !doc.practiceSet?.targeted) {
+        throw new Error('Bộ luyện chưa mở cho khối và lớp đã chọn.');
+      }
+      return doc.practiceSet;
+    } catch (error) {
+      if (error?.code === 'permission-denied') throw new Error('Mã chưa mở hoặc đã thu hồi. Kiểm tra mã và lớp với giáo viên.');
+      throw error;
+    }
+  }
+
   async function loadExam({ grade, examCode }) {
     try {
       const examSnap = await db.collection('exam_public').doc(`g${Number(grade)}_${examCode}`).get({ source: 'server' });
@@ -1751,7 +1769,7 @@
       }
     };
 
-    window.AsianSchoolCloud = { recordTeacherReminder, watchTeacherReminder, startExam, submitExam, loadExam, reportViolation, watchAttempt, setAttemptLock, extendExamTime, watchSubmission, confirmSubmissionScore, lookupSubmissionForReview, saveExamDraftToCloud };
+    window.AsianSchoolCloud = { recordTeacherReminder, watchTeacherReminder, startExam, submitExam, loadExam, loadPracticeDeck, reportViolation, watchAttempt, setAttemptLock, extendExamTime, watchSubmission, confirmSubmissionScore, lookupSubmissionForReview, saveExamDraftToCloud };
 
     const pathname = (window.location && window.location.pathname) || '';
     const isStudentPortal = pathname.includes('/test');

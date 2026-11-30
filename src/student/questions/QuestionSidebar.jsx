@@ -6,9 +6,10 @@ import { useStudent } from '../StudentContext.js';
 export default function QuestionSidebar() {
   const { t, language } = useStudentLanguage();
   const { mode, assignedCode, activeQuestionIdx, setActiveQuestionIdx, setShowSubmitModal,
-    timeLeftStr, examStartTime, elapsedSeconds, formatElapsed, config, practiceItems, examItems,
+    timeLeftStr, examStartTime, elapsedSeconds, formatElapsed, config, practiceItems, examItems, practiceSet,
     showDialog } = useStudent();
 
+  const targeted = mode === 'practice' && practiceSet?.targeted;
   const [paletteOpen, setPaletteOpen] = useState(false);
   const minExamMinutes = (config?.minExamMinutes !== undefined && config?.minExamMinutes !== null) ? Number(config.minExamMinutes) : 15;
   const remainingEarlyLockSeconds = (mode === 'exam' && config?.preventEarlySubmission !== false)
@@ -21,7 +22,7 @@ export default function QuestionSidebar() {
       <div className="exam-sidebar-panel">
       
         {/* WIDGET ĐỒNG HỒ THỜI GIAN TRỰC TIẾP TRÊN BẢNG BÀI LÀM */}
-        <div className="exam-timer bg-gradient-to-br from-slate-50 to-blue-50/60 border-2 border-blue-200 rounded-2xl p-3.5 space-y-1.5 shadow-sm">
+        {!targeted && <div className="exam-timer bg-gradient-to-br from-slate-50 to-blue-50/60 border-2 border-blue-200 rounded-2xl p-3.5 space-y-1.5 shadow-sm">
           <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
             <span>{t(mode === 'exam' ? 'Thời gian còn lại' : (config.practiceDurationMinutes > 0 ? 'Thời gian còn lại' : 'Thời gian làm bài'))}</span>
             <span className="text-blue-900 font-extrabold">{t(mode === 'exam' ? 'Phòng thi' : 'Ôn tập')}</span>
@@ -38,7 +39,7 @@ export default function QuestionSidebar() {
             })()}</span>
             <span className="text-emerald-700 font-bold">{t('Đã làm:')} {formatElapsed(elapsedSeconds)}</span>
           </div>
-        </div>
+        </div>}
 
         <button type="button" aria-expanded={paletteOpen} aria-controls="exam-palette" className="exam-palette-toggle" onClick={() => setPaletteOpen(value => !value)}>
           {paletteOpen ? t('Đóng bảng câu hỏi') : `${t('Bảng câu hỏi')} · ${activeQuestionIdx + 1}/${(mode === 'practice' ? practiceItems : examItems).length}`}
@@ -50,7 +51,7 @@ export default function QuestionSidebar() {
               {t('BẢNG CÂU HỎI')}
             </h3>
             <p className="text-[11px] text-slate-500 font-semibold">
-              {mode === 'practice' ? t('Đề cương ôn tập') : `${t('Mã đề')} ${assignedCode}`}
+              {mode === 'practice' ? t(targeted ? 'Bộ câu luyện ExamMatrix' : 'Đề cương ôn tập') : `${t('Mã đề')} ${assignedCode}`}
             </p>
           </div>
           <div className="text-right">
@@ -84,7 +85,7 @@ export default function QuestionSidebar() {
               {sections.map((sec, secIdx) => (
                 <div key={secIdx} className="space-y-2">
                   <span className="text-[11px] font-black text-slate-600 uppercase tracking-wide block">
-                    {language === 'en' ? t(sec.items[0].item.type.includes('essay') ? 'Tự luận' : sec.items[0].item.type === 'exam_short' ? 'Trả lời ngắn' : sec.items[0].item.type.includes('tf') ? 'Đúng / Sai' : 'Trắc nghiệm') : sec.name.split('(')[0]}
+                    {language === 'en' ? t(sec.items[0].item.type.includes('essay') ? 'Tự luận' : sec.items[0].item.type.endsWith('_short') ? 'Trả lời ngắn' : sec.items[0].item.type.includes('tf') ? 'Đúng / Sai' : 'Trắc nghiệm') : sec.name.split('(')[0]}
                   </span>
                   <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
                     {sec.items.map(({ item, globalIdx }) => {
@@ -162,7 +163,7 @@ export default function QuestionSidebar() {
             }`}
           >
             {mode === 'practice'
-              ? t('NỘP BÀI & XEM ĐÁNH GIÁ')
+              ? t(targeted ? 'XEM KẾT QUẢ TỰ LUYỆN' : 'NỘP BÀI & XEM ĐÁNH GIÁ')
               : (isEarlyLockActive
                   ? `${t('CHƯA THỂ NỘP (CÒN')} ${formatElapsed(remainingEarlyLockSeconds)})`
                   : t('NỘP BÀI THI CHÍNH THỨC'))}

@@ -33,7 +33,7 @@ function resultItem(question, submission) {
   return { questionId: id, sourceId, earnedPoints, correct: Math.abs(earnedPoints - points) <= MAX_TOLERANCE };
 }
 
-export function createBridgeResults(exam, submissions, studentClass = 'all') {
+export function createBridgeResults(exam, submissions, studentClass = 'all', { includeAnalysis = false } = {}) {
   const rows = new Map();
   const classesByStudent = new Map();
   let skipped = 0;
@@ -61,12 +61,37 @@ export function createBridgeResults(exam, submissions, studentClass = 'all') {
     const previous = rows.get(studentId);
     const attempt = Number(sub.attemptNumber) || 0;
     if (!previous || attempt > previous.attempt) {
-      rows.set(studentId, { attempt, row: { studentId, variantId: variant.id, items } });
+      rows.set(studentId, { attempt, variant, choices: sub.answers?.mcq, row: { studentId, variantId: variant.id, items } });
     }
   }
   if ([...rows.keys()].some(studentId => classesByStudent.get(studentId).size > 1)) {
     throw new Error('Có mã LMS trùng ở nhiều lớp của cùng một đề. Hãy đối soát mã LMS trong AHS-LMS trước khi xuất.');
   }
   const results = [...rows.values()].map(entry => entry.row).sort((a, b) => a.studentId.localeCompare(b.studentId));
-  return { payload: { format: 'ahs-exammatrix-results', version: 1, examId: exam.id, sessionId: exam.id, results }, skipped };
+  const scopedClass = includeAnalysis && /^[0-9]{1,2}\/[0-9]{1,3}$/.test(studentClass) ? studentClass.replace('/','-') : '';
+  const sessionId = scopedClass ? exam.id + ':class:' + scopedClass : exam.id;
+  if (sessionId.length > 160) throw new Error('Mã ca theo lớp vượt giới hạn của ExamMatrix.');
+  const payload = { format: 'ahs-exammatrix-results', version: 1, examId: exam.id, sessionId, results };
+  if (includeAnalysis) {
+    const groups = new Map();
+    for (const entry of rows.values()) {
+      if (!groups.has(entry.variant.id)) groups.set(entry.variant.id, []);
+      groups.get(entry.variant.id).push(entry);
+    }
+    payload.optionTotals = [...groups.entries()].flatMap(([variantId, entries]) => {
+      if (entries.length < 5 || entries.some(entry => !entry.choices || typeof entry.choices !== 'object')) return [];
+      const questions = entries[0].variant.questions.filter(q => q.type === 'MC').map(q => {
+        const counts = [0,0,0,0];
+        let blank = 0;
+        for (const entry of entries) {
+          const choice = entry.choices[q.num];
+          if (Number.isInteger(choice) && choice >= 0 && choice <= 3) counts[choice]++;
+          else blank++;
+        }
+        return { questionId:q.id, counts, blank };
+      });
+      return questions.length ? [{ variantId, questions }] : [];
+    });
+  }
+  return { payload, skipped };
 }

@@ -30,7 +30,7 @@ export default function ExamMatrixResultsExport({ filterGrade = 'all', filterCla
       if (snapshot.metadata?.fromCache || snapshot.metadata?.hasPendingWrites) {
         throw new Error('Máy chủ chưa xác nhận dữ liệu chấm. Hãy đợi đồng bộ rồi thử lại.');
       }
-      const { payload, skipped } = createBridgeResults(exam, snapshot.docs.map(doc => doc.data()), filterClass);
+      const { payload, skipped } = createBridgeResults(exam, snapshot.docs.map(doc => doc.data()), filterClass, { includeAnalysis:true });
       if (!payload.results.length) throw new Error('Chưa có bài đã chấm đủ điểm từng câu cho đề và lớp đang chọn.');
       const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
       const link = document.createElement('a');

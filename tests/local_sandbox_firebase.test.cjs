@@ -4,19 +4,20 @@ const vm = require('node:vm');
 const fs = require('node:fs');
 const {createHash,webcrypto} = require('node:crypto');
 const source = fs.readFileSync(require('node:path').join(__dirname,'../src/core/firebase-config.js'),'utf8');
-function boot(profile,existingProject,pathname='/admin/') {
+function boot(profile,existingProject,pathname='/admin/',collections={}) {
   const local = profile === true;
   const web = profile === 'web';
   const calls = [];
   let authCallback;
   const auth = {useEmulator:(...args)=>calls.push(['auth',...args]),onAuthStateChanged:callback=>{authCallback=callback;},signInAnonymously:()=>{calls.push(['anonymous']);return Promise.resolve();},signInWithEmailAndPassword:(email,password)=>{calls.push(['password-signin',email,password]);return Promise.resolve();},signInWithPopup:()=>{calls.push(['google-popup']);return Promise.resolve();},signInWithCredential:credential=>{calls.push(['signin',credential]);return Promise.resolve();}};
-  const db = {useEmulator:(...args)=>calls.push(['db',...args]),enablePersistence:()=>{calls.push(['persist']);return Promise.resolve();}};
+  const db = {collection:name=>collections[name] || {onSnapshot(){},doc:()=>({onSnapshot(){}})},useEmulator:(...args)=>calls.push(['db',...args]),enablePersistence:()=>{calls.push(['persist']);return Promise.resolve();}};
   const firebase = {apps:existingProject?[{}]:[],app:()=>({options:{projectId:existingProject}}),initializeApp:options=>{calls.push(['init',options.projectId]);return {options};},auth:()=>auth,firestore:()=>db};
   firebase.auth.GoogleAuthProvider={credential:token=>token};
   const window = {dispatchEvent(){},location:{pathname,hostname:web?'ahs-lms-sandbox.firebaseapp.com':'localhost',port:web?'':'5188',protocol:web?'https:':'http:'},AsianSchoolRuntime:web?{mode:'web-sandbox',projectId:'ahs-lms-sandbox',firebaseConfig:{projectId:'ahs-lms-sandbox',authDomain:'ahs-lms-sandbox.firebaseapp.com'}}:local?{mode:'local-sandbox',projectId:'demo-ahs-local',host:'127.0.0.1',authPort:9098,firestorePort:8188}:null};
-  const context = {window,firebase,CustomEvent:class{},console:{log(){},warn(){}},document:{readyState:'loading',addEventListener(){}},setTimeout,clearTimeout,btoa,TextEncoder,crypto:webcrypto};
+  const onReady = [];
+  const context = {window,firebase,CustomEvent:class{},console:{log(){},warn(){}},document:{readyState:'loading',addEventListener:(event,fn)=>{if(event==='DOMContentLoaded')onReady.push(fn);}},setTimeout,clearTimeout,btoa,TextEncoder,crypto:webcrypto};
   vm.runInNewContext(source,context);
-  return {calls,window,authChanged:user=>authCallback(user)};
+  return {calls,window,authChanged:user=>authCallback(user),ready:()=>onReady.forEach(fn=>fn())};
 }
 test('sandbox Firebase uses only demo project and connects emulators before listeners; no persistent cache',()=>{
   const {calls}=boot(true);
@@ -25,8 +26,35 @@ test('sandbox Firebase uses only demo project and connects emulators before list
   assert.equal(calls[2][1],'127.0.0.1');assert.equal(calls[2][2],8188);
 });
 test('normal profile uses production config without emulator calls and without IndexedDB persistence (SDK 10.12 assertion bug)',()=>{
-  const {calls}=boot(false);assert.equal(calls[0][1],'ahs-lms');assert.deepEqual(calls.map(c=>c[0]),['init']);
+  for (const portal of ['/AHS-LMS/admin/', '/AHS-LMS/test/']) {
+    const {calls}=boot(false,undefined,portal);
+    assert.deepEqual(calls,[['init','ahs-lms']]);
+  }
 });
+test('Đồng bộ từ máy chủ xóa mốc chấm cục bộ khi điểm chưa được ghi',async()=>{
+  let onSubmissions;
+  let rows=[
+    {id:'retry',mode:'exam',autoGradedAt:'local'},
+    {id:'pending',mode:'exam',autoGradedAt:'local'},
+    {id:'approved',mode:'exam',isGraded:true,autoGradedAt:'local'}
+  ];
+  const {window,authChanged,ready}=boot('web',undefined,'/admin/',{
+    submissions:{onSnapshot:callback=>{onSubmissions=callback;}}
+  });
+  window.AsianSchoolStorage={
+    getSubmissions:()=>rows, safeSetLocal:(_,value)=>{rows=JSON.parse(value);}, notify(){}, onSubmissionsChange(){}
+  };
+  await authChanged({email:'admin@ahs-lms-sandbox.invalid',emailVerified:true});
+  ready();
+  const docs=rows.map(({autoGradedAt,...data})=>({
+    id:data.id, data:()=>data, metadata:{hasPendingWrites:data.id==='pending'}
+  }));
+  onSubmissions({empty:false,forEach:callback=>docs.forEach(callback)});
+  assert.equal(rows.find(row=>row.id==='retry').autoGradedAt,undefined);
+  assert.equal(rows.find(row=>row.id==='pending').autoGradedAt,'local');
+  assert.equal(rows.find(row=>row.id==='approved').autoGradedAt,'local');
+});
+
 test('sandbox refuses pre-existing production Firebase app rather than exposing real auth',()=>{
   assert.throws(()=>boot(true,'ahs-lms'),/Firebase thật/);
 });

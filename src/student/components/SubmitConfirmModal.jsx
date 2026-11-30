@@ -6,7 +6,7 @@ import { useStudent } from '../StudentContext.js';
 export default function SubmitConfirmModal() {
   const { t, language } = useStudentLanguage();
   const { mode, showSubmitModal, setShowSubmitModal, practiceItems, examItems, handleSubmitPractice,
-    handleSubmitExam, config, elapsedSeconds, formatElapsed } = useStudent();
+    handleSubmitExam, config, elapsedSeconds, formatElapsed, practiceSet } = useStudent();
 
   const minExamMinutes = (config?.minExamMinutes !== undefined && config?.minExamMinutes !== null) ? Number(config.minExamMinutes) : 15;
   const remainingEarlyLockSeconds = (mode === 'exam' && config?.preventEarlySubmission !== false)
@@ -57,7 +57,9 @@ export default function SubmitConfirmModal() {
           </div>
         ) : (
           <p className="text-xs text-slate-500 text-center font-medium">
-            {t('Em có chắc chắn muốn nộp bài ngay bây giờ để hệ thống chấm điểm và xuất kết quả không?')}
+            {mode === 'practice' && practiceSet?.targeted
+              ? t('Hoàn tất để xem điểm tự luyện và đối chiếu đáp án?')
+              : t('Em có chắc chắn muốn nộp bài ngay bây giờ để hệ thống chấm điểm và xuất kết quả không?')}
           </p>
         )}
 

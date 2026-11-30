@@ -313,3 +313,26 @@ test('ExamMatrix: mã chỉ dùng đúng lớp, đúng thời lượng và khôn
   await assertFails(getDoc(doc(owner,'submissions/g8_100002_1')));
   await assertFails(getDoc(doc(db('other'),'submissions/g8_100002_1')));
 });
+
+test('Bộ luyện có mã chỉ phát hành bởi giáo viên và thu hồi được mà không ghi vào hồ sơ điểm', async () => {
+  const { getDocs, collection } = require('node:module').createRequire(require.resolve('@firebase/rules-unit-testing'))('firebase/firestore');
+  const code = 'abcd0123'.repeat(4);
+  const path = 'practice_decks/' + code;
+  const teacherRef = doc(teacher(), path);
+  const deck = {grade:8, studentClass:'8/19', active:true, createdAt:'2026-11-30T00:00:00Z', practiceSet:{
+    title:'Bộ luyện',subject:'Tin học',targeted:true,grade:8,mcqQuestions:[{id:'FAKE',correctAnswer:0}],
+    tfQuestions:[],shortQuestions:[],essayQuestions:[]
+  }};
+  await assertFails(setDoc(doc(db('owner'),path),deck));
+  await assertFails(setDoc(teacherRef,{...deck,studentId:'100009'}));
+  await assertSucceeds(setDoc(teacherRef,deck));
+  await assertFails(getDoc(doc(db(null),path)));
+  await assertSucceeds(getDoc(doc(db('owner'),path)));
+  await assertFails(getDocs(collection(db('owner'),'practice_decks')));
+  await assertFails(updateDoc(teacherRef,{'practiceSet.title':'Kịch bản thử sửa gói đã phát'}));
+  await assertSucceeds(updateDoc(doc(teacher(),'exam_config/global_config'),{classAccessControl:{'8/19':'exam_only'}}));
+  await assertFails(getDoc(doc(db('owner'),path)));
+  await assertSucceeds(updateDoc(teacherRef,{active:false}));
+  await assertSucceeds(updateDoc(doc(teacher(),'exam_config/global_config'),{classAccessControl:{'8/19':'both_open'}}));
+  await assertFails(getDoc(doc(db('owner'),path)));
+});

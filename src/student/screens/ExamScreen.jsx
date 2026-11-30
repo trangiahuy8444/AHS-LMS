@@ -15,7 +15,7 @@ import CalculatorWidget from '../components/CalculatorWidget.jsx';
 export default function ExamScreen() {
   const { t, language } = useStudentLanguage();
   const { grade, mode, examState, activeQuestionIdx, setActiveQuestionIdx,
-    practiceItems, examItems, config,
+    practiceItems, examItems, config, practiceSet,
     isSessionLocked, draftSaveFailed, setIsCalculatorOpen } = useStudent();
 
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -33,18 +33,19 @@ export default function ExamScreen() {
 
   if (!(examState === 'in_progress')) return null;
 
+  const targeted = mode === 'practice' && practiceSet?.targeted;
   return (
     <div className="exam-workspace-grid">
     
       {/* CỘT CHÍNH (3 CỘT): HIỂN THỊ DUY NHẤT 1 CÂU HỎI TẠI MỖI THỜI ĐIỂM */}
       <div className="exam-main-column">
       
-        <StudentIdentity />
+        {targeted ? <h1 className="rounded-xl bg-blue-50 p-3 font-bold text-blue-950">{practiceSet.title}</h1> : <StudentIdentity />}
         {draftSaveFailed && <p role="alert" className="text-xs font-bold text-red-700">Chưa lưu được bản nháp trên máy. Em giữ trang đang mở và báo giáo viên kiểm tra bộ nhớ trình duyệt.</p>}
 
         {/* Banner Hướng Dẫn / Kỷ Luật Phòng Thi */}
-        {!isSessionLocked && <TeacherReminderBanner />}
-        <StudentGuidance mode={mode} config={config} compact />
+        {!targeted && !isSessionLocked && <TeacherReminderBanner />}
+        {!targeted && <StudentGuidance mode={mode} config={config} compact />}
         {/* BANNER DỰ PHÒNG NGOẠI TUYẾN KHI MẤT MẠNG INTERNET */}
         {!isOnline && (
           <p role="status" className="exam-offline-notice rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
@@ -78,7 +79,7 @@ export default function ExamScreen() {
                     {language === 'en' ? currentItem.label.replace(/^Câu /, 'Question ') : currentItem.label}
                   </span>
                   <span className="text-xs font-bold text-slate-700">
-                    {language === 'en' ? t(currentItem.type.includes('essay') ? 'Tự luận' : currentItem.type === 'exam_short' ? 'Trả lời ngắn' : currentItem.type.includes('tf') ? 'Đúng / Sai' : 'Trắc nghiệm') : currentItem.section}
+                    {language === 'en' ? t(currentItem.type.includes('essay') ? 'Tự luận' : currentItem.type.endsWith('_short') ? 'Trả lời ngắn' : currentItem.type.includes('tf') ? 'Đúng / Sai' : 'Trắc nghiệm') : currentItem.section}
                   </span>
                 </div>
                 <div className="flex items-center space-x-4">

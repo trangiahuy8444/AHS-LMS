@@ -21,7 +21,8 @@
 
 ## Cầu nối ExamMatrix
 
-- [ ] Giai đoạn 2 · Nạp gói đề đã khóa cho khối 8–10, bật và gán gói cho lớp, xuất JSON điểm từng câu theo mã LMS. Kiểm tra bản thử trước khi xác nhận phát hành cùng Firestore Rules.
+- [x] Giai đoạn 2 · Nạp gói đề đã khóa cho khối 8–10, bật và gán gói cho lớp, xuất JSON điểm từng câu theo mã LMS. Đã phát hành `25b61d0` cùng Firestore Rules ngày 30/11/2026.
+- [ ] Giai đoạn 3 · Tệp kết quả theo lớp có tổng lượt chọn phương án khi đủ dữ liệu. Giáo viên nhập bộ câu luyện riêng, phát hành hoặc thu hồi mã. Đã triển khai cục bộ, chờ nghiệm thu và phát hành.
 
 ## Cần thầy xác nhận ngay
 

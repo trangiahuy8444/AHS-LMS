@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useStudent } from '../StudentContext.js';
 import { useStudentLanguage } from '../StudentLanguage.jsx';
+import TargetPracticeReview from '../result/TargetPracticeReview.jsx';
 import ResultCard from '../result/ResultCard.jsx';
 import AnswerReview from '../result/AnswerReview.jsx';
 
@@ -8,7 +9,7 @@ import AnswerReview from '../result/AnswerReview.jsx';
 export default function ResultScreen() {
   const { t, language } = useStudentLanguage();
   const { mode, examState, scoreResult, isCapturing, handleCaptureScreenshot, handleRestartPractice,
-    config, studentClass, handleReviewLookup } = useStudent();
+    config, studentClass, handleReviewLookup, handleStart, setExamState, setScoreResult, setPracticeDeckCode } = useStudent();
   const [showExamReview, setShowExamReview] = useState(false);
   const [activePane,setActivePane] = useState('summary');
 
@@ -21,6 +22,13 @@ export default function ResultScreen() {
   const isReviewAllowed = canReview && !scoreResult?.receiptOnly;
 
   if (!(examState === 'submitted' && scoreResult)) return null;
+  if (scoreResult.targetedPractice) {
+    return <TargetPracticeReview result={scoreResult} onRestart={handleStart} onLeave={() => {
+      setPracticeDeckCode('');
+      setScoreResult(null);
+      setExamState('entry');
+    }} />;
+  }
 
   return (
     // Màn hình rộng: thẻ kết quả + nút ở cột trái (cố định trượt theo khi cuộn), xem lại bài làm ở cột phải

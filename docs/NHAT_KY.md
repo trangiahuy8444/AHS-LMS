@@ -1,3 +1,14 @@
+## 30/11/2026 — Bộ câu luyện ExamMatrix, Giai đoạn 3
+
+- Phần **Bài nộp & chấm** xuất tệp kết quả theo lớp với tổng số lượt chọn phương án khi mỗi mã đề đủ dữ liệu. Tệp không mang lựa chọn của từng học sinh.
+- Giáo viên nạp tệp bộ luyện trong **Cấu hình**, chọn lớp, phát hành mã riêng và thu hồi khi hết nhu cầu. Học sinh nhập mã ở trang **Ôn tập**, tự đối chiếu trắc nghiệm, đúng/sai, trả lời ngắn và hướng dẫn tự luận. Điểm tự luyện chỉ hiện trong lượt làm.
+- Kiểm thử cục bộ: Node 250 đạt và 3 bỏ qua, Vitest 243/243, Firestore Emulator 44/44, lint, build và kiểm tra tệp phát hành đều đạt. Chrome kiểm tra đủ bốn dạng câu, tự chấm và thu hồi mã bằng dữ liệu minh họa. Một lượt dùng trực tiếp tệp tải từ ExamMatrix, làm trên lớp minh họa 9/20 và đối soát số bản ghi điểm trước và sau. Chờ nghiệm thu và phát hành.
+
+## 30/11/2026 — Phát hành cầu nối ExamMatrix lên trang thật
+
+- GitHub Pages phát hành `25b61d0` sau khi chạy ca giả lập trên đúng bản ghép với `aba12a4`. Ba trang và bốn tệp JavaScript đã đối chiếu khớp gói phát hành. [GitHub Actions](https://github.com/trangiahuy8444/AHS-LMS/actions/runs/46374386509)
+- Firestore Rules kiểm thử 43/43. Ruleset đang áp dụng `d1798db0-ae31-4f08-973e-50506db770f8` đã được đọc lại và khớp với rules trong commit phát hành.
+
 ## 30/11/2026 — Cầu nối ExamMatrix, Giai đoạn 2
 
 - Nhập gói đề JSON đã khóa từ ExamMatrix vào kho giáo viên. AHS-LMS cấp mã nội bộ chưa dùng, lưu phần câu hỏi dành cho học sinh và khóa chấm giáo viên theo luồng Firestore hiện hành.

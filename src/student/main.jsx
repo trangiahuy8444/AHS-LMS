@@ -1,3 +1,4 @@
+import '../core/practice-package.js';
 import '../core/exam-package.js';
 // Thứ tự nạp giống các thẻ <script> của bản cũ: thư viện -> Firebase -> dữ liệu đề cương -> module lõi
 import '../styles/main.css';

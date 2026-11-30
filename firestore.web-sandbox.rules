@@ -359,6 +359,33 @@ service cloud.firestore {
       allow delete: if isTeacher() && archiveDeleteAllowed('submissions', subId);
     }
 
+    // Bộ luyện dùng mã cấp riêng, chỉ đọc theo mã trong lớp đang mở ôn tập.
+    match /practice_decks/{deckId} {
+      function classAllowsPractice(studentClass) {
+        let c = cfg();
+        return c.get('classAccessControl', {}).get(studentClass, c.get('defaultClassMode', 'practice_only'))
+          in ['practice_only', 'both_open'];
+      }
+      function validDeck(d) {
+        let s = d.practiceSet;
+        return deckId.matches('[a-f0-9]{32}') && d.keys().hasOnly(['grade', 'studentClass', 'active', 'createdAt', 'practiceSet'])
+          && d.grade in [8, 9, 10] && d.studentClass is string
+          && d.studentClass.matches(string(d.grade) + '/[0-9]{1,3}') && d.active == true
+          && d.createdAt is string && d.createdAt.size() <= 40 && s is map
+          && s.keys().hasOnly(['targeted', 'title', 'subject', 'grade', 'mcqQuestions', 'tfQuestions', 'shortQuestions', 'essayQuestions'])
+          && s.targeted == true && s.grade == d.grade && s.title is string && s.title.size() <= 250
+          && s.subject is string && s.subject.size() <= 250
+          && s.mcqQuestions is list && s.tfQuestions is list && s.shortQuestions is list && s.essayQuestions is list
+          && s.mcqQuestions.size() + s.tfQuestions.size() + s.shortQuestions.size() + s.essayQuestions.size() <= 60;
+      }
+      allow get: if isTeacher() || (signedIn() && resource.data.active == true && classAllowsPractice(resource.data.studentClass));
+      allow list: if isTeacher();
+      allow create: if isTeacher() && validDeck(request.resource.data);
+      allow update: if isTeacher() && request.resource.data.active == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']);
+      allow delete: if isTeacher() && resource.data.active == false;
+    }
+
     // Ôn tập: giữ nguyên mỗi lượt với câu trả lời và bộ câu hỏi; chỉ dọn sau bản lưu trữ đã xác nhận.
     // Không có trường nào của bài thi chính thức; giới hạn kiểu và độ dài để không dùng làm kho chứa tùy ý.
     match /practice_results/{rowId} {

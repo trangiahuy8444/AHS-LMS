@@ -41,6 +41,36 @@ export function createStartActions(s) {
     if (officialTimingRef) officialTimingRef.current = null;
     // Reset kết quả cũ nếu có
     if (setScoreResult) setScoreResult(null);
+    if (mode === 'practice' && s.practiceDeckCode?.trim()) {
+      // Bộ luyện bằng mã chạy trong phiên trình duyệt, không dùng sổ điểm hoặc hồ sơ học sinh.
+      setIsContactingServer(true);
+      try {
+        const deck = await window.AsianSchoolCloud.loadPracticeDeck({ grade, studentClass, code:s.practiceDeckCode });
+        window.AsianSchoolTimer?.stop?.();
+        window.AsianSchoolAntiCheat?.stop?.();
+        s.setPracticeDraftSession?.(null);
+        setSessionId('');
+        setPracticeSet(deck);
+        setPracticeAnswers({ mcq:{}, tf:{}, essay:{} });
+        setActiveQuestionIdx(0);
+        setExamStartTime(new Date());
+        setElapsedSeconds(0);
+        setViolations(0);
+        setTotalViolations(0);
+        if (isSessionLockedRef) isSessionLockedRef.current = false;
+        setIsSessionLocked(false);
+        setIsProctorUnlocked(false);
+        setShowWarningModal(false);
+        setLockReason(null);
+        setExamState('in_progress');
+      } catch (error) {
+        setExamState('entry');
+        showDialog('Chưa mở được bộ câu luyện', error.message || 'Kiểm tra kết nối rồi thử lại.', 'error');
+      } finally {
+        setIsContactingServer(false);
+      }
+      return;
+    }
     // Chuẩn hóa họ tên và mã LMS (bỏ "-", khoảng trắng; viết hoa) để giáo viên đối chiếu dễ; dùng cho cả phiên
     const N = window.AsianSchoolNormalize;
     const fullName = N ? N.normalizeStudentName(s.fullName) : String(s.fullName || '').trim();

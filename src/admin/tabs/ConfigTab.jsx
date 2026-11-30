@@ -5,6 +5,7 @@ import StudentReviewAccessCard from '../config/StudentReviewAccessCard.jsx';
 import ExamAllocationCard from '../config/ExamAllocationCard.jsx';
 import GuidanceConfigCard from '../config/GuidanceConfigCard.jsx';
 import RoomPasswordCard from '../config/RoomPasswordCard.jsx';
+import PracticeDeckCard from '../config/PracticeDeckCard.jsx';
 import ExamBankCard from '../config/ExamBankCard.jsx';
 import AttemptsCard from '../config/AttemptsCard.jsx';
 import GeminiConfigCard from '../config/GeminiConfigCard.jsx';
@@ -30,6 +31,7 @@ export default function ConfigTab() {
         ['Thi & ôn tập', <><ExamTimingCard /><RoomPasswordCard /><AttemptsCard /></>],
         ['Hướng dẫn & quyền xem bài', <><GuidanceConfigCard /><StudentReviewAccessCard /></>],
         ['Kho đề & phân mã', <><ExamAllocationCard /><ExamBankCard /></>],
+        ['Bộ câu luyện ExamMatrix', <PracticeDeckCard />],
         ['Chấm AI & lưu trữ', <><GeminiConfigCard /><DriveSyncCard /></>],
         ['Dọn dữ liệu & nhật ký', <><RetentionCard /><AuditLogCard /></>]
       ].map(([title, content], index) => (

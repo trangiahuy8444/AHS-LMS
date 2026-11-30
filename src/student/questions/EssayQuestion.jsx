@@ -9,7 +9,7 @@ export default function EssayQuestion({ currentItem }) {
   const { t, language } = useStudentLanguage();
   const { mode, practiceAnswers, setPracticeAnswers, examAnswers, setExamAnswers, grade, isCalculatorOpen, setIsCalculatorOpen } = useStudent();
 
-  const short = currentItem.type === 'exam_short';
+  const short = currentItem.type === 'exam_short' || currentItem.type === 'practice_short';
   if (!short && currentItem.type !== 'essay' && currentItem.type !== 'exam_essay') return null;
 
   const data = questionForLanguage(currentItem.data, language);

@@ -141,6 +141,38 @@ test('Trang quản trị tự chấm bài thi chính thức học sinh gửi lê
   assert.strictEqual(storage.autoGradeExamSubmissions({ 10: { '102': tfExam } }), 0, 'Không chấm lại bài đã chấm');
 });
 
+test('Ghi điểm lỗi xóa mốc tự chấm và lần chấm tiếp theo ghi lại điểm', async () => {
+  const storage = require('../src/core/storage-service.js');
+  const oldWindow = global.window;
+  const key = 'asian_school_submissions_v1';
+  const previous = localStorage.getItem(key);
+  const grades = { 10: { '102': tfExam } };
+  let attempts = 0;
+  global.window = { firebaseDb: { collection: () => ({
+    doc: () => ({ set: async () => {
+      if (++attempts === 1) throw new Error('Mất mạng giả lập');
+    } })
+  }) } };
+  try {
+    localStorage.setItem(key, JSON.stringify([
+      { id:'retry', mode:'exam', grade:10, examCode:'102', isGraded:false, answers:{ mcq:{ 1:1 } } }
+    ]));
+    assert.equal(storage.autoGradeExamSubmissions(grades),1);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(storage.getSubmissions()[0].autoGradedAt,undefined);
+    assert.equal(storage.autoGradeExamSubmissions(grades),1);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(attempts,2);
+    assert.ok(storage.getSubmissions()[0].autoGradedAt);
+    assert.ok(storage.getSubmissions()[0].finalScore>0);
+  } finally {
+    if (oldWindow === undefined) delete global.window;
+    else global.window = oldWindow;
+    if (previous === null) localStorage.removeItem(key);
+    else localStorage.setItem(key,previous);
+  }
+});
+
 test('saveConfig không đẩy mật khẩu, URL/token webhook lên exam_config công khai', () => {
   const storage = require('../src/core/storage-service.js');
   const writes = [];

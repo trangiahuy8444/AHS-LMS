@@ -51,3 +51,18 @@ test('Chặn mã LMS trùng ở nhiều lớp, điểm ngoài thang và bài ch�
   assert.deepEqual(payload.results, []);
   assert.equal(skipped, 2);
 });
+
+test('Tệp lớp có thống kê phương án tổng hợp và không mang lựa chọn cá nhân', async () => {
+  const { listBridgeExams, createBridgeResults } = await import('../src/admin/examMatrixResults.js');
+  const [exam] = listBridgeExams(bank);
+  const { payload } = createBridgeResults(exam, [
+    graded({answers:{mcq:{1:0}}}),
+    graded({studentId:'009002',answers:{mcq:{1:2}},mcqResults:{1:{pointsEarned:0}}}),
+    ...['009003','009004','009005'].map(studentId=>graded({studentId,answers:{mcq:{1:0}}})),
+    graded({studentId:'009006',studentClass:'9/97',answers:{mcq:{1:3}}})
+  ], '9/98', {includeAnalysis:true});
+  assert.equal(payload.sessionId,'EXAM-01:class:9-98');
+  assert.deepEqual(payload.optionTotals,[{variantId:'VARIANT-01',questions:[{questionId:'question-a',counts:[4,0,1,0],blank:0}]}]);
+  assert.ok(!JSON.stringify(payload.results).includes('choices'));
+  assert.ok(!JSON.stringify(payload.results).includes('studentClass'));
+});
