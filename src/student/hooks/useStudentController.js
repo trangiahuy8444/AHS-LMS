@@ -346,6 +346,7 @@ export function useStudentController() {
   // Danh sách câu hỏi thống nhất cho Exam Mode (1 câu mỗi lần)
   const examItems = useMemo(() => {
     if (!currentOfficialExam) return [];
+    if (currentOfficialExam.bridgeExam) return window.AsianSchoolExamPackage.bridgeExamItems(currentOfficialExam, examAnswers);
     const items = [];
     if (grade === 8 || grade === 9) {
       (currentOfficialExam.mcqQuestions || []).forEach((q) => {

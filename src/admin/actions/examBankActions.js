@@ -1,3 +1,47 @@
+// Gói ExamMatrix giữ mã riêng để các bài đã nộp vẫn gắn với đúng đề và barem.
+export async function uploadExamMatrixPackage(db, pkg, teacherEmail, api, archive) {
+  const { grade, variants } = api.importExamMatrix(pkg);
+  const bank = db.collection('exam_bank');
+  const publicBank = db.collection('exam_public');
+  const existing = await bank.where('grade', '==', grade).get({ source:'server' });
+  const occupied = new Set(existing.docs.map(doc => doc.id));
+  if (existing.docs.some(doc => doc.data().exam?.sourceExamId === variants[0].sourceExamId)) {
+    throw new Error('Hồ sơ ExamMatrix này đã có trong kho. Hãy dùng các mã đã tải hoặc tạo một hồ sơ ExamMatrix mới.');
+  }
+
+  const uploadedAt = new Date().toISOString();
+  return db.runTransaction(async tx => {
+    const packages = [];
+    const registryRef = bank.doc(`g${grade}_bridge_registry`);
+    const registry = await tx.get(registryRef);
+    const assigned = registry.exists ? registry.data().packages || [] : [];
+    if (assigned.includes(variants[0].sourceExamId)) {
+      throw new Error('Hồ sơ ExamMatrix này đã có trong kho. Hãy dùng các mã đã tải trước đó.');
+    }
+    for (let n = 200; n <= 999 && packages.length < variants.length; n++) {
+      const code = String(n);
+      const id = `g${grade}_${code}`;
+      if (occupied.has(id)) continue;
+      const privateRef = bank.doc(id);
+      const publicRef = publicBank.doc(id);
+      const privateDoc = await tx.get(privateRef);
+      const publicDoc = await tx.get(publicRef);
+      if (!privateDoc.exists && !publicDoc.exists) packages.push({ code, privateRef, publicRef });
+    }
+    if (packages.length !== variants.length) throw new Error('Kho đề không còn đủ mã LMS trống cho gói này.');
+    const output = variants.map((variant, i) => {
+      const { code, privateRef, publicRef } = packages[i];
+      const exam = { ...variant, code };
+      tx.set(privateRef, { grade, code, active:false, exam, uploadedAt, uploadedBy:teacherEmail });
+      archive?.addArchiveWrite(tx, 'exam_bank', privateRef.id, { grade });
+      tx.set(publicRef, { grade, code, active:false, exam:api.stripAnswers(exam) });
+      return { code, originalCode:variant.sourceOriginalCode };
+    });
+    tx.set(registryRef, { examMatrixRegistry:true, packages:[...assigned, variants[0].sourceExamId] });
+    return output;
+  });
+}
+
 // Kho mã đề chính thức và lượt thi theo mã LMS
 // s: state của Cổng Quản Trị (xem hooks/useAdminController.js)
 export function createExamBankActions(s) {
@@ -14,7 +58,17 @@ export function createExamBankActions(s) {
       return;
     }
     try {
+      if (file.size > 5 * 1024 * 1024) throw new Error('Tệp nạp kho đề vượt 5 MB.');
       const pkg = JSON.parse(await file.text());
+      const api = window.AsianSchoolExamPackage;
+      const db = window.firebaseDb;
+      if (pkg.format === 'exammatrix-ahs-exam') {
+        const mapping = await uploadExamMatrixPackage(db, pkg, teacherEmail, api, window.AsianSchoolDriveArchive);
+        const labels = mapping.map(row => `${row.originalCode} → ${row.code}`).join(', ');
+        window.AsianSchoolStorage.logAudit('Tải gói ExamMatrix', `Khối ${pkg.grade}: ${labels}`);
+        setExamBankStatus(`Đã nhập gói ExamMatrix Khối ${pkg.grade}. Mã gốc → mã LMS: ${labels}. Các mã đang tắt. Bật mã, gán gói cho lớp rồi mở ca trong Bảng điều phối.`);
+        return;
+      }
       const grade = Number(pkg.grade);
       const exams = pkg.officialExams || {};
       if (![8, 9, 10].includes(grade)) throw new Error('Tệp phải có "grade" là 8, 9 hoặc 10.');
@@ -22,22 +76,29 @@ export function createExamBankActions(s) {
       if (!codes.length) throw new Error('Tệp không có "officialExams".');
       const problems = [];
       codes.forEach(code => {
-        window.AsianSchoolExamPackage.validateExam(exams[code]).forEach(msg => problems.push(`Mã ${code}: ${msg}`));
+        if (!/^\d{3}$/.test(code) || String(exams[code]?.code) !== code || exams[code].bridgeExam) {
+          problems.push(`Mã ${code}: mã đề và khóa JSON phải là cùng ba chữ số.`);
+          return;
+        }
+        api.validateExam(exams[code]).forEach(msg => problems.push(`Mã ${code}: ${msg}`));
       });
       if (problems.length) throw new Error(problems.slice(0, 6).join('\n'));
-      const batch = window.firebaseDb.batch();
-      codes.forEach(code => {
-        batch.set(window.firebaseDb.collection('exam_bank').doc(`g${grade}_${code}`), {
-          grade, code, active: true, exam: exams[code],
-          uploadedAt: new Date().toISOString(), uploadedBy: teacherEmail
-        });
-        window.AsianSchoolDriveArchive?.addArchiveWrite(batch, 'exam_bank', `g${grade}_${code}`, { grade });
-        // Bản đã bỏ đáp án cho học sinh (firestore.rules chỉ cho đọc đúng mã đề của lượt đang làm)
-        batch.set(window.firebaseDb.collection('exam_public').doc(`g${grade}_${code}`), {
-          grade, code, active: true, exam: window.AsianSchoolExamPackage.stripAnswers(exams[code])
+      await db.runTransaction(async tx => {
+        const refs = codes.map(code => ({
+          code,
+          privateRef:db.collection('exam_bank').doc(`g${grade}_${code}`),
+          publicRef:db.collection('exam_public').doc(`g${grade}_${code}`)
+        }));
+        const snapshots = await Promise.all(refs.map(ref => tx.get(ref.privateRef)));
+        if (snapshots.some(snap => snap.exists && snap.data().exam?.bridgeExam)) {
+          throw new Error('Một mã đề trong tệp đang dành riêng cho một hồ sơ ExamMatrix.');
+        }
+        refs.forEach(({ code, privateRef, publicRef }) => {
+          tx.set(privateRef, { grade, code, active:true, exam:exams[code], uploadedAt:new Date().toISOString(), uploadedBy:teacherEmail });
+          window.AsianSchoolDriveArchive?.addArchiveWrite(tx, 'exam_bank', privateRef.id, { grade });
+          tx.set(publicRef, { grade, code, active:true, exam:api.stripAnswers(exams[code]) });
         });
       });
-      await batch.commit();
       window.AsianSchoolStorage.logAudit('Tải mã đề lên exam_bank', `Khối ${grade}: ${codes.join(', ')}`);
       setExamBankStatus(`✅ Đã tải ${codes.length} mã đề Khối ${grade}: ${codes.join(', ')}`);
     } catch (err) {

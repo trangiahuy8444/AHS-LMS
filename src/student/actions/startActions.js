@@ -508,8 +508,7 @@ export function createStartActions(s) {
         let cached = null;
         if (typeof window !== 'undefined' && window.localStorage) {
           try {
-            const raw = localStorage.getItem(`asian_school_exam_cache_g${grade}_${sub.examCode}`)
-              || localStorage.getItem(`asian_school_exam_cache_g${grade}_101`);
+            const raw = localStorage.getItem(`asian_school_exam_cache_g${grade}_${sub.examCode}`);
             if (raw) cached = JSON.parse(raw);
           } catch (e) { /* ignore */ }
         }

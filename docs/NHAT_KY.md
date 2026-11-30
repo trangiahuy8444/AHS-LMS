@@ -1,3 +1,9 @@
+## 30/11/2026 — Cầu nối ExamMatrix, Giai đoạn 2
+
+- Nhập gói đề JSON đã khóa từ ExamMatrix vào kho giáo viên. AHS-LMS cấp mã nội bộ chưa dùng, lưu phần câu hỏi dành cho học sinh và khóa chấm giáo viên theo luồng Firestore hiện hành.
+- Giáo viên bật mã rồi gán gói cho lớp. Lượt mới lấy một mã đang bật trong gói đã gán và giữ thời lượng của mã. Luồng chấm giữ điểm từng câu và quy tắc làm tròn trong gói.
+- Cổng quản trị xuất kết quả theo mã LMS và mã câu gốc. Tệp chỉ mang điểm từng câu và trạng thái đủ điểm. Việc phát hành cần cập nhật đồng thời mã nguồn và Firestore Rules.
+
 ## 12/11/2026 — Hoàn tất chuyển bản đánh giá phục hồi và đề xuất chờ duyệt
 
 - Client `2e973a2` đã phát hành thành công: https://github.com/trangiahuy8444/AHS-LMS/actions/runs/43127143415 . Trang gốc/test/admin HTTP200;6 asset nội bộ tham chiếu khớp byte bản đã kiểm thử. Rules đang chạy khớp hash bản đã kiểm42/42 emulator.

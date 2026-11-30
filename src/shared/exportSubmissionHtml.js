@@ -65,14 +65,14 @@ export async function resolveFullExamForSubmission(sub) {
   if (typeof window !== 'undefined') {
     const memExam = window.AsianSchoolLatestExamBank?.[subGrade]?.[subCode]
       || window['EXAM_DATA_G' + subGrade]?.officialExams?.[subCode]
-      || window.AsianSchoolLatestExamBank?.[subGrade]?.['101']
-      || window['EXAM_DATA_G' + subGrade]?.officialExams?.['101']
+      || (!sub.sourceVariantId && (window.AsianSchoolLatestExamBank?.[subGrade]?.['101']
+        || window['EXAM_DATA_G' + subGrade]?.officialExams?.['101']))
       || null;
     if (memExam) return memExam;
 
     try {
       const cached = window.localStorage?.getItem(`asian_school_exam_cache_g${subGrade}_${subCode}`)
-        || window.localStorage?.getItem(`asian_school_exam_cache_g${subGrade}_101`);
+        || (!sub.sourceVariantId && window.localStorage?.getItem(`asian_school_exam_cache_g${subGrade}_101`));
       if (cached) return JSON.parse(cached);
     } catch {
       // ignore localStorage parse error

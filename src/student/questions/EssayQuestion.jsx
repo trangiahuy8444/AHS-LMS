@@ -9,9 +9,11 @@ export default function EssayQuestion({ currentItem }) {
   const { t, language } = useStudentLanguage();
   const { mode, practiceAnswers, setPracticeAnswers, examAnswers, setExamAnswers, grade, isCalculatorOpen, setIsCalculatorOpen } = useStudent();
 
-  if (!((currentItem.type === 'essay' || currentItem.type === 'exam_essay'))) return null;
+  const short = currentItem.type === 'exam_short';
+  if (!short && currentItem.type !== 'essay' && currentItem.type !== 'exam_essay') return null;
 
-  const { stem, subItems } = essayPresentation(questionForLanguage(currentItem.data, language));
+  const data = questionForLanguage(currentItem.data, language);
+  const { stem, subItems } = short ? { stem:data.question, subItems:[] } : essayPresentation(data);
 
   return (
     <div className="essay-workspace">
@@ -61,7 +63,8 @@ export default function EssayQuestion({ currentItem }) {
           </span>
         </div>
         <textarea
-          rows={5}
+          rows={short ? 2 : 5}
+          maxLength={short ? 500 : undefined}
           value={
             mode === 'practice'
               ? (practiceAnswers.essay[currentItem.data.num] || '')
@@ -81,7 +84,7 @@ export default function EssayQuestion({ currentItem }) {
               }));
             }
           }}
-          placeholder={t('Nhập nội dung giải bài tập, phân tích tình huống của em vào đây...')}
+          placeholder={t(short ? 'Nhập câu trả lời ngắn' : 'Nhập nội dung giải bài tập, phân tích tình huống của em vào đây...')}
           className="w-full bg-white border-2 border-slate-300 rounded-2xl p-4 text-slate-900 text-base leading-relaxed focus:outline-none focus:border-blue-600 focus:ring-4 focus:ring-blue-100 font-sans shadow-inner"
         ></textarea>
       </div>

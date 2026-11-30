@@ -939,6 +939,8 @@
 
       const sub = list[idx];
       if (isRecoveredAssessmentRecord(sub)) return this.approveRecoveredEssayGrade(sub, essayScores, teacherFeedback, options);
+      const bridge = !isPractice && typeof window !== 'undefined' && window.AsianSchoolLatestExamBank?.[sub.grade]?.[sub.examCode];
+      if (bridge?.bridgeExam || sub.sourceVariantId) return this.saveBridgeEssayGrade(sub, bridge, essayScores, teacherFeedback);
       for (const [questionNum,value] of Object.entries(essayScores || {})) {
         const number = value === '' ? 0 : Number(value);
         const max = Number(sub.grade || String(sub.studentClass || '').split('/')[0]) === 10 ? 0.75 : 1;
@@ -1005,6 +1007,40 @@
       this.syncRowToGoogleDrive(sub);
 
       return { success: true, submission: sub };
+    }
+
+    async saveBridgeEssayGrade(sub, exam, values, feedback) {
+      try {
+        const db = window.firebaseDb;
+        const api = window.AsianSchoolExamPackage;
+        if (!exam?.bridgeExam || !db?.runTransaction || !api) throw new Error('Chưa tải được đúng mã đề ExamMatrix để chấm.');
+        const ref = db.collection('submissions').doc(sub.id);
+        const saved = await db.runTransaction(async tx => {
+          const snap = await tx.get(ref);
+          const current = snap.exists ? snap.data() : null;
+          if (!current || current.examCode !== sub.examCode || current.grade !== sub.grade ||
+            (current.sourceVariantId && current.sourceVariantId !== exam.sourceVariantId)) {
+            throw new Error('Không tìm thấy bài nộp khớp mã đề ExamMatrix.');
+          }
+          if ((current.gradedAt || '') !== (sub.gradedAt || '')) throw new Error('Bài đã được chấm ở tab khác. Mở lại bài để chấm tiếp.');
+          if (!current.autoGradedAt) throw new Error('Đợi AHS-LMS xác nhận điểm phần khách quan rồi lưu tự luận.');
+          const essayScores = api.bridgeEssayScores(exam, values, current.answers?.essay);
+          const essayTotal = Object.values(essayScores).reduce((total, score) => total + score, 0);
+          const finalScore = api.roundExamScore(current.rawObjectivePoints + essayTotal, exam);
+          const update = { essayScores, essayTotal, finalScore, isGraded:true, gradedAt:new Date().toISOString(),
+            teacherFeedback:String(feedback || '').trim(), scoreConfirmed:false, scoreConfirmedAt:null };
+          tx.update(ref, update);
+          window.AsianSchoolDriveArchive?.addArchiveWrite(tx, 'submissions', ref.id, current);
+          return { ...current, ...update };
+        });
+        const list = this.getSubmissions().map(item => item.id === sub.id ? saved : item);
+        this.safeSetLocal(SUBMISSIONS_KEY, JSON.stringify(list));
+        this.notify(this.submissionListeners, list);
+        this.syncRowToGoogleDrive(saved);
+        return { success:true, submission:saved };
+      } catch (error) {
+        return { success:false, error:error.message };
+      }
     }
 
     async writeRecoveredAssessment(sub, makeUpdate, options = {}) {
@@ -1160,7 +1196,7 @@
         list.forEach((sub, idx) => {
           if (isRecoveredAssessmentRecord(sub) || sub.mode !== 'exam' || sub.autoGradedAt || !sub.answers) return;
           const exam = ((examsByGrade || {})[sub.grade] || {})[sub.examCode];
-          if (!exam) return;
+          if (!exam || (sub.sourceVariantId && sub.sourceVariantId !== exam.sourceVariantId)) return;
           const r = pkg.gradeExam(exam, sub.answers, { tfScoringPolicy: cfg.tfScoringPolicy });
           const penalty = VIOLATION_PENALTY_POINTS;
           const essayTotal = sub.isGraded ? (parseFloat(sub.essayTotal) || 0) : 0;
@@ -1175,13 +1211,15 @@
             maxMcqPoints: r.maxMcqPoints,
             correctMcq: r.correctMcq,
             penaltyPoints: penalty,
-            finalScore: Math.max(0, Math.min(10, Math.round((r.mcqPoints + essayTotal - penalty) * 100) / 100)),
+            finalScore: exam.bridgeExam ? pkg.roundExamScore(r.rawObjectivePoints + essayTotal - penalty, exam)
+              : Math.max(0, Math.min(10, Math.round((r.mcqPoints + essayTotal - penalty) * 100) / 100)),
             durationSeconds,
             durationFormatted: `${mins} phút ${secs < 10 ? '0' : ''}${secs} giây`,
             // Chỉ ghi độ trễ khi đủ mốc máy chủ, thời lượng và giờ được cấp của chính lượt thi.
             overtimeSeconds: timing.known ? timing.lateSeconds : null,
-            mcqResults: r.mcqResults,
-            tfResults: r.tfResults,
+            ...(exam.bridgeExam
+              ? { ...pkg.bridgeObjectiveFields(exam, r), ...(!exam.essayQuestions.length ? { isGraded:true } : {}) }
+              : { mcqResults:r.mcqResults, tfResults:r.tfResults }),
             autoGradedAt: new Date().toISOString()
           };
           list[idx] = { ...sub, ...update };

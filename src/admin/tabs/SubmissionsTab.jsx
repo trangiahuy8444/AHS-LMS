@@ -3,6 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useAdmin } from '../AdminContext.js';
 import { ROSTER_BY_CLASS, getStudentsByClass, verifyStudentLms } from '../../core/roster-data.js';
 import ClassSubmissionSummary from '../components/ClassSubmissionSummary.jsx';
+import ExamMatrixResultsExport from '../components/ExamMatrixResultsExport.jsx';
 import ClassGradingStatusBar from '../components/ClassGradingStatusBar.jsx';
 import '../../core/exam-timing.js';
 import { generateSubmissionReviewHtml } from '../../shared/exportSubmissionHtml.js';
@@ -152,6 +153,8 @@ export default function SubmissionsTab() {
           <p className="text-[11px] text-slate-500">Sĩ số theo danh sách học sinh; đã nộp theo CSDL bài làm, mỗi học sinh tính một lần. Không đổi theo ô tìm kiếm hoặc trạng thái chấm.</p>
           {cloudStatus?.connected === false && <p className="text-[11px] text-amber-800">Chưa kết nối máy chủ: số liệu có thể chưa cập nhật đủ.</p>}
         </section>
+
+        <ExamMatrixResultsExport filterGrade={filterGrade} filterClass={filterClass} />
 
         {/* BANNER ĐIỀU PHỐI CHỐT ĐIỂM THEO LỚP ĐANG LỌC */}
         {filterClass !== 'all' && filterMode !== 'practice' && (() => {

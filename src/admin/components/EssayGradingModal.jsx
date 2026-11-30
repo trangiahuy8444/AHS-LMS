@@ -695,8 +695,13 @@ export default function EssayGradingModal() {
                   const currentScore = tempEssayScores[qNum] !== undefined ? tempEssayScores[qNum] : '';
                   const aiSug = aiSuggestions[qNum];
                   const isLoadingThis = loadingQuestions[qNum];
-                  const qPoints = Math.round((Number(q.points) || parseFloat(String(q.pointsText || '').replace(/[^\d.,]/g, '').replace(',', '.')) || (Number(gradingSubmission.grade) === 10 ? 0.75 : 1.0)) * 100) / 100;
+                  const bridgeQuestion = !!gradingSubmission.sourceVariantId;
+                  const qPoints = bridgeQuestion ? q.points : Math.round((Number(q.points) || parseFloat(String(q.pointsText || '').replace(/[^\d.,]/g, '').replace(',', '.')) || (Number(gradingSubmission.grade) === 10 ? 0.75 : 1.0)) * 100) / 100;
 
+                  const validScore = bridgeQuestion
+                    ? (currentScore === '' || (Number.isFinite(Number(currentScore)) && Number(currentScore) >= 0 && Number(currentScore) <= qPoints))
+                    : isValidEssayScore(currentScore,qPoints);
+                  const steps = bridgeQuestion ? [...new Set([0, qPoints / 2, qPoints])] : Array.from({length:Math.floor(qPoints * 4) + 1}, (_, index) => index / 4);
                   return (
                     <div key={qNum} className="p-4 sm:p-5 bg-slate-50 rounded-2xl border border-slate-200 space-y-3.5 text-xs">
                       <div className="flex items-center justify-between border-b border-slate-200 pb-2">
@@ -844,21 +849,23 @@ export default function EssayGradingModal() {
                               </label>
                               <input
                                 type="number"
-                                step="0.25"
+                                step={bridgeQuestion ? "any" : "0.25"}
                                 min="0"
                                 max={qPoints}
                                 value={currentScore}
-                                aria-invalid={!isValidEssayScore(currentScore,qPoints)}
+                                aria-invalid={!validScore}
                                 onChange={e => setTempEssayScores(prev => ({ ...prev, [qNum]: e.target.value }))}
                                 placeholder={`0 - ${qPoints}`}
                                 className="w-24 bg-white border-2 border-slate-300 rounded-lg px-2.5 py-1 text-center font-mono-code font-bold text-emerald-700 focus:outline-none focus:border-blue-600"
                               />
                             </div>
 
-                            {!isValidEssayScore(currentScore,qPoints) && <p role="alert" className="text-xs text-red-700">Điểm phải theo bước 0,25 và không vượt {qPoints} điểm. Thầy chọn lại mức hợp lệ; hệ thống không tự làm tròn.</p>}
+                            {!validScore && <p role="alert" className="text-xs text-red-700">{bridgeQuestion
+                              ? `Điểm phải nằm trong khoảng 0–${qPoints} theo barem ExamMatrix.`
+                              : `Điểm phải theo bước 0,25 và không vượt ${qPoints} điểm.`}</p>}
                             <div className="flex items-center space-x-1.5 pt-1">
                               <span className="text-[10px] text-slate-500">Chấm nhanh:</span>
-                              {Array.from({length:Math.floor(qPoints*4)+1},(_,index)=>index/4).map(pt => (
+                              {steps.map(pt => (
                                 <button
                                   key={pt}
                                   type="button"

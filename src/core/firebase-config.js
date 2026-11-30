@@ -377,11 +377,19 @@
         window.AsianSchoolLatestExamBank = byGrade;
         // Danh sách mã đề đang bật (công khai) để rules kiểm tra mã đề học sinh nhận
         const activeCodes = {};
+        const codeDurations = {};
         [8, 9, 10].forEach((g) => {
           activeCodes[String(g)] = Object.keys(byGrade[g]).filter((c) => byGrade[g][c].active).sort();
+          Object.entries(byGrade[g]).forEach(([code, exam]) => {
+            if (exam.bridgeExam && Number.isInteger(exam.durationMinutes) && exam.durationMinutes > 0) {
+              codeDurations[`g${g}_${code}`] = exam.durationMinutes;
+            }
+          });
         });
-        if (storage && JSON.stringify(storage.getConfig().activeCodes || {}) !== JSON.stringify(activeCodes)) {
-          storage.saveConfig({ activeCodes });
+        if (storage && (JSON.stringify(storage.getConfig().activeCodes || {}) !== JSON.stringify(activeCodes)
+          || JSON.stringify(storage.getConfig().codeDurations || {}) !== JSON.stringify(codeDurations))) {
+          db.collection('exam_config').doc('global_config').set({ activeCodes, codeDurations }, { merge:true })
+            .catch(error => console.warn('[Firestore] Chưa cập nhật mã đề đang bật:', error.message));
         }
         if (storage) storage.autoGradeExamSubmissions(latestExamBank);
         window.dispatchEvent(new CustomEvent('asian-school-exam-bank', { detail: byGrade }));
@@ -497,11 +505,22 @@
   function pickExamCode(cfg, grade, studentClass, selectedCode) {
     const codes = (cfg.activeCodes || {})[String(grade)];
     const active = Array.isArray(codes) ? codes.filter(code => typeof code === 'string') : [];
+    const assigned = cfg.bridgeCodesByClass?.[studentClass] || [];
+    const isBridge = code => Number.isInteger(cfg.codeDurations?.[`g${grade}_${code}`]);
+    if (assigned.length) {
+      const available = active.filter(code => assigned.includes(code) && isBridge(code));
+      return available[Math.floor(Math.random() * available.length)] || null;
+    }
+    const legacy = active.filter(code => !isBridge(code));
     const mode = cfg.codeAllocationMode || 'class_assigned';
-    if (mode === 'student_choice') return typeof selectedCode === 'string' && active.includes(selectedCode) ? selectedCode : null;
-    if (mode === 'random') return active[Math.floor(Math.random() * active.length)] || null;
+    if (mode === 'student_choice') return typeof selectedCode === 'string' && legacy.includes(selectedCode) ? selectedCode : null;
+    if (mode === 'random') return legacy[Math.floor(Math.random() * legacy.length)] || null;
     const code = mode === 'fixed' ? cfg.fixedCode : (cfg.classMapping || {})[studentClass];
-    return active.includes(code) ? code : null;
+    return legacy.includes(code) ? code : null;
+  }
+
+  function configuredExamDuration(cfg, grade, code) {
+    return cfg.codeDurations?.[`g${grade}_${code}`] ?? (cfg.examDurationMinutes || 45);
   }
 
   function toMillis(t) {
@@ -713,7 +732,7 @@
     }
     if (!attempt) {
       const code = pickExamCode(cfg, grade, data.studentClass, data.examCode);
-      if (!code) throw new Error(cfg.codeAllocationMode === 'student_choice'
+      if (!code) throw new Error(!cfg.bridgeCodesByClass?.[data.studentClass]?.length && cfg.codeAllocationMode === 'student_choice'
         ? 'Em hãy chọn một mã đề đang được bật của đúng khối trước khi bắt đầu lượt thi mới.'
         : `Chưa có mã đề đang bật cho Lớp ${data.studentClass}. Em báo Thầy/Cô giám thị.`);
       try {
@@ -728,7 +747,7 @@
           submitted: false,
           startedAt: FieldValue.serverTimestamp(),
           deviceChanges: 0,
-          durationMinutes: cfg.examDurationMinutes || 45,
+          durationMinutes: configuredExamDuration(cfg, grade, code),
           extraTimeSeconds: 0
         }, { grade, studentClass: data.studentClass }, true);
       } catch (createErr) {
@@ -764,7 +783,7 @@
 
     if (attempt.submitted) {
       const code = pickExamCode(cfg, grade, attempt.studentClass, data.examCode);
-      if (!code) throw new Error(cfg.codeAllocationMode === 'student_choice'
+      if (!code) throw new Error(!cfg.bridgeCodesByClass?.[attempt.studentClass]?.length && cfg.codeAllocationMode === 'student_choice'
         ? 'Em hãy chọn một mã đề đang được bật của đúng khối trước khi bắt đầu lượt thi mới.'
         : `Chưa có mã đề đang bật cho Lớp ${attempt.studentClass}. Em báo Thầy/Cô giám thị.`);
       try {
@@ -776,7 +795,7 @@
           submittedAt: FieldValue.delete(),
           violations: 0,
           extraTimeSeconds: 0,
-          durationMinutes: cfg.examDurationMinutes || 45,
+          durationMinutes: configuredExamDuration(cfg, grade, code),
           locked: false,
           lockCount: 0,
           lockReason: FieldValue.delete()
@@ -831,9 +850,9 @@
     }
     if (typeof window !== 'undefined' && window.localStorage) {
       try {
-        const raw = localStorage.getItem(`asian_school_exam_cache_g${grade}_${examCode}`)
-          || localStorage.getItem(`asian_school_exam_cache_g${grade}_101`);
-        if (raw) return JSON.parse(raw);
+        const raw = localStorage.getItem(`asian_school_exam_cache_g${grade}_${examCode}`);
+        const cached = raw && JSON.parse(raw);
+        if (cached && !cached.bridgeExam) return cached;
       } catch (e) { /* ignore */ }
     }
     throw new Error(`Không tìm thấy mã đề ${examCode} Khối ${grade}. Em báo Thầy/Cô giám thị.`);
@@ -1336,7 +1355,7 @@
   }
 
   async function lookupSubmissionForReview(data) {
-    await waitForUser();
+    const user = await waitForUser();
     const grade = Number(data.grade);
     const key = lmsKey(data.studentId);
     if (![8, 9, 10].includes(grade) || !key) {
@@ -1359,6 +1378,29 @@
     const legacyId = legacyAttemptIdFor(grade, key);
     let subDoc = null;
     let subId = null;
+    let bridgeNeedsOriginalBrowser = false;
+    const assignedBridge = !!cfg.bridgeCodesByClass?.[data.studentClass]?.length;
+    const isBridgeSubmission = candidate => candidate.sourceVariantId || cfg.codeDurations?.[`g${grade}_${candidate.examCode}`];
+    const hasGradeBridge = Object.keys(cfg.codeDurations || {}).some(code => code.startsWith(`g${grade}_`));
+    const recoveryClass = grade === 8 && data.studentClass === '8/21';
+    const bridgeAttempts = assignedBridge || (hasGradeBridge && !recoveryClass) ? new Set([scopedId, legacyId]) : [];
+
+    // Ưu tiên lượt ExamMatrix gần nhất, kể cả khi học sinh còn bài cũ cùng lớp.
+    for (const id of bridgeAttempts) {
+      try {
+        const attemptSnap = await db.collection('exam_attempts').doc(id).get({ source:'server' });
+        const current = attemptSnap.exists ? attemptSnap.data() : null;
+        if (!matchesReviewIdentity(current) || !current.submitted || !isBridgeSubmission(current)) continue;
+        const candidateId = `${id}_${current.attemptsUsed}`;
+        const snap = await db.collection('submissions').doc(candidateId).get({ source:'server' });
+        const candidate = snap.exists ? snap.data() : null;
+        if (matchesReviewIdentity(candidate) && candidate.uid === user.uid && isBridgeSubmission(candidate)) {
+          subDoc = candidate;
+          subId = candidateId;
+          break;
+        }
+      } catch { /* Không có quyền vào lượt trên thiết bị này. */ }
+    }
 
     // 1. Danh sách các candidate submission ID khả dĩ (ưu tiên lớp hiện tại, gạch ngang, legacy)
     const candidateIds = [
@@ -1384,12 +1426,12 @@
       }
     }
 
-    for (const candId of candidateIds) {
+    for (const candId of subDoc ? [] : candidateIds) {
       try {
         const snap = await db.collection('submissions').doc(candId).get();
         if (snap.exists) {
           const d = snap.data();
-          if (!matchesReviewIdentity(d)) continue;
+          if (!matchesReviewIdentity(d) || (assignedBridge && !isBridgeSubmission(d))) continue;
           subDoc = d;
           subId = candId;
           break;
@@ -1424,8 +1466,9 @@
             for (const sId of extraCandSubIds) {
               try {
                 const subSnap = await db.collection('submissions').doc(sId).get();
-                if (subSnap.exists && matchesReviewIdentity(subSnap.data())) {
-                  subDoc = subSnap.data();
+                const candidate = subSnap.exists ? subSnap.data() : null;
+                if (matchesReviewIdentity(candidate) && (!assignedBridge || isBridgeSubmission(candidate))) {
+                  subDoc = candidate;
                   subId = sId;
                   break;
                 }
@@ -1435,6 +1478,10 @@
 
             // Nếu attempt có submitted = true nhưng bản ghi submissions chưa có hoặc bị chặn quyền:
             // Phục hồi an toàn từ attempt để học sinh vào được trang chốt điểm mà không bị lỗi chặn
+            if (att.submitted && (assignedBridge || isBridgeSubmission(att))) {
+              bridgeNeedsOriginalBrowser = true;
+              continue;
+            }
             if (att.submitted) {
               subDoc = {
                 id: `${attId}_${att.attemptsUsed || 1}`,
@@ -1475,7 +1522,7 @@
         if (!querySnap.empty) {
           const matchDoc = querySnap.docs.find(d => {
             const dataDoc = d.data();
-            return matchesReviewIdentity(dataDoc);
+            return matchesReviewIdentity(dataDoc) && (!assignedBridge || isBridgeSubmission(dataDoc));
           });
           if (matchDoc) {
             subDoc = matchDoc.data();
@@ -1486,6 +1533,9 @@
     }
 
     if (!subDoc) {
+      if (bridgeNeedsOriginalBrowser || assignedBridge) {
+        throw new Error('Chưa xác minh được bài ExamMatrix. Em mở lại trên trình duyệt đã nộp bài hoặc báo giáo viên tra cứu.');
+      }
       if (grade === 8 && data.studentClass === '8/21') {
         throw new Error('Chưa tải được bài đánh giá lớp 8/21. Bài có thể đang chờ thầy kiểm tra và duyệt điểm; em kiểm tra đúng mã LMS rồi chờ thông báo của giáo viên.');
       }
@@ -1551,7 +1601,7 @@
 
       // 3. Fallback bộ nhớ AsianSchoolLatestExamBank
       if (!examData && typeof window !== 'undefined' && window.AsianSchoolLatestExamBank?.[grade]) {
-        examData = window.AsianSchoolLatestExamBank[grade][subDoc.examCode] || window.AsianSchoolLatestExamBank[grade]['101'];
+        examData = window.AsianSchoolLatestExamBank[grade][subDoc.examCode];
       }
 
       // 4. Fallback bộ nhớ cục bộ window.EXAM_DATA_G{N}
@@ -1565,8 +1615,7 @@
       // 5. Fallback bộ nhớ cache thiết bị (đã nhận đề khi bắt đầu làm bài)
       if (!examData && typeof window !== 'undefined' && window.localStorage) {
         try {
-          const raw = localStorage.getItem(`asian_school_exam_cache_g${grade}_${subDoc.examCode}`)
-            || localStorage.getItem(`asian_school_exam_cache_g${grade}_101`);
+          const raw = localStorage.getItem(`asian_school_exam_cache_g${grade}_${subDoc.examCode}`);
           if (raw) examData = JSON.parse(raw);
         } catch (e) { /* ignore */ }
       }
@@ -1593,7 +1642,7 @@
 
     // 5. Dự phòng an toàn tuyệt đối: nếu chưa tải được đề từ Firestore, tự động tái tạo bộ khung câu hỏi từ bài làm
     // đảm bảo học sinh luôn nhìn thấy 100% bài làm của mình từ trắc nghiệm đến tự luận, không bao giờ bị trắng màn hình.
-    if (!examData && subDoc) {
+    if (!examData && subDoc && !subDoc.sourceVariantId) {
       examData = {
         code: subDoc.examCode || '101',
         totalPoints: 10,

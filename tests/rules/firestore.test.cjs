@@ -283,3 +283,33 @@ test('practice detail rejects wrong owner, unknown fields, excessive questions a
   await assertFails(setDoc(doc(db('owner'),path),{...fullPractice,...patch}));
  }
 });
+
+test('ExamMatrix: mã chỉ dùng đúng lớp, đúng thời lượng và không mở đề qua chế độ xem lại', async () => {
+  const t = teacher();
+  const shuffled = { exam:{ bridgeExam:true, code:'200' }, active:true };
+  await assertSucceeds(setDoc(doc(t, 'exam_bank/g8_200'), shuffled));
+  await assertSucceeds(setDoc(doc(t, 'exam_public/g8_200'), shuffled));
+  await assertSucceeds(updateDoc(doc(t, 'exam_config/global_config'), {
+    activeCodes:{'8':['101','200']}, codeDurations:{g8_200:35}, bridgeCodesByClass:{'8/19':['200']}, allowStudentReviewOfficialExam:true
+  }));
+  await assertFails(getDoc(doc(db('other'), 'exam_public/g8_200')));
+  await assertFails(updateDoc(doc(t, 'exam_bank/g8_200'), { exam:{ bridgeExam:true, code:'201' } }));
+  await assertFails(updateDoc(doc(t, 'exam_public/g8_200'), { exam:{ code:'201' } }));
+  const owner = db('owner');
+  const fresh = { ...attempt, studentId:'100002', examCode:'200', submitted:false, locked:false,
+    allowedAttempts:deleteField(), startedAt:serverTimestamp(), durationMinutes:35, extraTimeSeconds:0 };
+  delete fresh.allowedAttempts;
+  delete fresh.locked;
+  const ref = doc(owner,'exam_attempts/g8_100002');
+  await assertFails(setDoc(ref,{...fresh,examCode:'101'}));
+  await assertFails(setDoc(ref,{...fresh,durationMinutes:45}));
+  await assertSucceeds(setDoc(ref,fresh));
+  await assertSucceeds(setDoc(doc(owner,'exam_sessions/owner'),{attemptId:'g8_100002',examDocId:'g8_200'}));
+  await assertSucceeds(getDoc(doc(owner,'exam_public/g8_200')));
+  await assertFails(getDoc(doc(owner,'exam_bank/g8_200')));
+  const submission = { uid:'former-owner', attemptId:'g8_100002', grade:8,studentClass:'8/19', examCode:'200' };
+  await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(),'submissions/g8_100002_1'),submission));
+  await assertSucceeds(getDoc(doc(db('former-owner'),'submissions/g8_100002_1')));
+  await assertFails(getDoc(doc(owner,'submissions/g8_100002_1')));
+  await assertFails(getDoc(doc(db('other'),'submissions/g8_100002_1')));
+});

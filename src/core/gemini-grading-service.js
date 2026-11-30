@@ -506,6 +506,12 @@ export function getEssayQuestionsForSubmission(sub, examDataByGrade) {
 
   // 2. Kiểm tra trong examDataByGrade hoặc window.EXAM_DATA_G{N}.officialExams
   let examObj = gradeObj?.officialExams?.[examCode];
+  const exact = examObj || (typeof window !== 'undefined' && window.AsianSchoolLatestExamBank?.[grade]?.[examCode]);
+  if (exact?.bridgeExam || sub.sourceVariantId) {
+    return exact?.bridgeExam && (!sub.sourceVariantId || exact.sourceVariantId === sub.sourceVariantId)
+      ? exact.essayQuestions || [] : [];
+  }
+
   if (!examObj && gradeObj?.officialExams) {
     examObj = gradeObj.officialExams['101'] || Object.values(gradeObj.officialExams)[0];
   }

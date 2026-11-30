@@ -51,7 +51,8 @@ export function createGradingActions(s) {
         showToast('Đã lưu điểm chấm và cập nhật tổng điểm.', 'success', 'Chấm bài');
       } else showDialog('Lỗi Chấm Điểm', res?.error || 'Chưa xác nhận lưu điểm.', 'error');
     };
-    if (isRecoveredAssessment(gradingSubmission)) {
+    if (isRecoveredAssessment(gradingSubmission) || gradingSubmission.sourceVariantId ||
+      window.AsianSchoolLatestExamBank?.[gradingSubmission.grade]?.[gradingSubmission.examCode]?.bridgeExam) {
       return (async () => {
         try {
           const res = await window.AsianSchoolStorage.gradeEssaySubmission(gradingSubmission.id, tempEssayScores, sanitizeStudentFeedback(tempFeedback), {

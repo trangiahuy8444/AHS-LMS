@@ -19,6 +19,10 @@
 - [x] Hộp thoại dùng chung, test component Vitest, bỏ Analytics (`e4a06d9`, `d3f2786`, `c8b022a`)
 - [x] Sửa nút mở khóa bài làm (lỗi từ bước tách mã); bỏ tự trừ 5 điểm vi phạm; test hợp đồng context và luồng mở khóa (29/10/2026)
 
+## Cầu nối ExamMatrix
+
+- [ ] Giai đoạn 2 · Nạp gói đề đã khóa cho khối 8–10, bật và gán gói cho lớp, xuất JSON điểm từng câu theo mã LMS. Kiểm tra bản thử trước khi xác nhận phát hành cùng Firestore Rules.
+
 ## Cần thầy xác nhận ngay
 
 - [x] Dán `firestore.rules` khóa bài trên máy chủ và push mã (`be57a9a`, 29/10/2026)

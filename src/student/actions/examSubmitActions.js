@@ -32,7 +32,11 @@ export function createExamSubmitActions(s) {
 
     if (!isForced && config.requireAllQuestionsAnswered) {
       const missing = [];
-      if (grade === 8 || grade === 9) {
+      if (currentOfficialExam?.bridgeExam) {
+        for (const item of window.AsianSchoolExamPackage.bridgeExamItems(currentOfficialExam, examAnswers)) {
+          if (!item.isAnswered) missing.push(`${item.label} (${item.section})`);
+        }
+      } else if (grade === 8 || grade === 9) {
         const qs = currentOfficialExam?.mcqQuestions || [];
         qs.forEach(q => {
           if (examAnswers.mcq[q.num] === undefined) {

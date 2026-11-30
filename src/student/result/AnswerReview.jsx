@@ -42,8 +42,7 @@ export default function AnswerReview() {
   let cachedExam = null;
   if (typeof window !== 'undefined' && window.localStorage) {
     try {
-      const raw = localStorage.getItem(`asian_school_exam_cache_g${grade}_${activeCode}`)
-        || localStorage.getItem(`asian_school_exam_cache_g${grade}_101`);
+      const raw = localStorage.getItem(`asian_school_exam_cache_g${grade}_${activeCode}`);
       if (raw) cachedExam = JSON.parse(raw);
     } catch (e) { /* ignore */ }
   }

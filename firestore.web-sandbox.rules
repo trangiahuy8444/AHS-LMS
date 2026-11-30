@@ -38,10 +38,23 @@ service cloud.firestore {
     function codeAllowed(grade, studentClass, code) {
       let c = cfg();
       let mode = c.get('codeAllocationMode', 'class_assigned');
+      let assigned = c.get('bridgeCodesByClass', {}).get(studentClass, []);
+      let bridgeCode = ('g' + string(grade) + '_' + code) in c.get('codeDurations', {});
       return code in c.activeCodes.get(string(grade), [])
-        && (mode in ['random', 'student_choice']
-          || (mode == 'fixed' && code == c.fixedCode)
-          || (mode == 'class_assigned' && code == c.classMapping.get(studentClass, '')));
+        && (assigned.size() > 0
+          ? (bridgeCode && code in assigned)
+          : (!bridgeCode && (mode in ['random', 'student_choice']
+            || (mode == 'fixed' && code == c.fixedCode)
+            || (mode == 'class_assigned' && code == c.classMapping.get(studentClass, '')))));
+    }
+
+    function configuredExamDuration(grade, code) {
+      let c = cfg();
+      return c.get('codeDurations', {}).get('g' + string(grade) + '_' + code, c.get('examDurationMinutes', 45));
+    }
+
+    function isBridgeExam(data) {
+      return data.get('exam', {}).get('bridgeExam', false) == true;
     }
 
     // Khóa kho đề (exam_config.examBankLocked): không thêm, sửa, xóa nội dung mã đề; chỉ bật/tắt mã đề
@@ -83,8 +96,10 @@ service cloud.firestore {
     // Mã đề kèm đáp án và mật khẩu phòng thi: chỉ giáo viên
     match /exam_bank/{docId} {
       allow read: if isTeacher();
-      allow create, update: if bankWriteAllowed();
-      allow delete: if bankWriteAllowed() && archiveDeleteAllowed('exam_bank', docId);
+      allow create: if bankWriteAllowed();
+      allow update: if bankWriteAllowed() && (!isBridgeExam(resource.data)
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']));
+      allow delete: if bankWriteAllowed() && !isBridgeExam(resource.data) && archiveDeleteAllowed('exam_bank', docId);
     }
     match /exam_secrets/{docId} {
       allow read, write: if isTeacher();
@@ -116,7 +131,7 @@ service cloud.firestore {
           && d.attemptsUsed == 1
           && d.deviceChanges == 0
           && d.durationMinutes is number && d.durationMinutes > 0
-          && d.durationMinutes == cfg().get('examDurationMinutes', 45)
+          && d.durationMinutes == configuredExamDuration(d.grade, d.examCode)
           && d.extraTimeSeconds is int && d.extraTimeSeconds == 0
           && d.submitted == false
           && d.startedAt == request.time
@@ -146,7 +161,7 @@ service cloud.firestore {
                                                            'draftAnswers', 'activeQuestionIdx', 'draftSavedAt'])
           && d.attemptsUsed == resource.data.attemptsUsed + 1
           && d.durationMinutes is number && d.durationMinutes > 0
-          && d.durationMinutes == cfg().get('examDurationMinutes', 45)
+          && d.durationMinutes == configuredExamDuration(d.grade, d.examCode)
           && d.extraTimeSeconds is int && d.extraTimeSeconds == 0
           && d.get('violations', 0) == 0 && d.get('locked', false) == false && d.get('lockCount', 0) == 0
           && !('lockReason' in d)
@@ -227,9 +242,12 @@ service cloud.firestore {
         return c.get('allowStudentReviewOfficialExam', false) == true
           || (c.get('classReviewControl', {}) is map && c.get('classReviewControl', {}).keys().size() > 0);
       }
-      allow get: if isTeacher() || (signedIn() && (reviewAllows() || sessionAllows()));
+      allow get: if isTeacher() || (signedIn() && ((!isBridgeExam(resource.data) && reviewAllows()) || sessionAllows()));
       allow list: if isTeacher();
-      allow write: if bankWriteAllowed();
+      allow create: if bankWriteAllowed();
+      allow update: if bankWriteAllowed() && (!isBridgeExam(resource.data)
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active']));
+      allow delete: if bankWriteAllowed() && !isBridgeExam(resource.data);
     }
 
     // Bài nộp chính thức: học sinh chỉ gửi bài làm, không có trường điểm; giáo viên chấm
@@ -272,6 +290,13 @@ service cloud.firestore {
           && (!gradeChanged || (d.get('scoreConfirmed', false) == false && d.get('scoreConfirmedAt', null) == null))
           && (d.get('scoreConfirmed', false) != true || (d.isGraded == true && d.teacherApprovedAt is string));
       }
+      function bridgeSubmission() {
+        let d = resource.data;
+        let examDocId = 'g' + string(d.get('grade', 0)) + '_' + d.get('examCode', '');
+        let examPath = /databases/$(database)/documents/exam_public/$(examDocId);
+        return d.get('sourceVariantId', '') != '' || (exists(examPath) && isBridgeExam(get(examPath).data));
+      }
+
       function canStudentReview() {
         let c = cfg();
         return signedIn() && (
@@ -317,13 +342,16 @@ service cloud.firestore {
           && d.sessionId is string && d.submittedAt is string
           && d.isGraded == false && d.essayScores == {} && d.essayTotal == 0 && d.teacherFeedback == '';
       }
-      allow read: if isTeacher() || (isRecovered821(resource.data)
-        ? recoveredReviewReady()
-        : ((signedIn() && (resource.data.uid == request.auth.uid || isAttemptOwner())) || canStudentReview()));
+      function canReadStudentSubmission() {
+        return isRecovered821(resource.data) ? recoveredReviewReady() : (signedIn()
+          && (resource.data.uid == request.auth.uid || (!bridgeSubmission() && (isAttemptOwner() || canStudentReview()))));
+      }
+
+      allow read: if isTeacher() || canReadStudentSubmission();
       allow create: if signedIn() && validSubmission(request.resource.data);
       allow update: if (isTeacher() && (!isRecovered821(resource.data) || validRecoveredTeacherUpdate())) || (
         signedIn()
-        && (isRecovered821(resource.data) ? recoveredReviewReady() : (resource.data.uid == request.auth.uid || isAttemptOwner() || canStudentReview()))
+        && canReadStudentSubmission()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['scoreConfirmed', 'scoreConfirmedAt'])
         && request.resource.data.scoreConfirmed == true
         && request.resource.data.scoreConfirmedAt == request.time

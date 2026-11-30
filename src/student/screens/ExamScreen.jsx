@@ -78,7 +78,7 @@ export default function ExamScreen() {
                     {language === 'en' ? currentItem.label.replace(/^Câu /, 'Question ') : currentItem.label}
                   </span>
                   <span className="text-xs font-bold text-slate-700">
-                    {language === 'en' ? t(currentItem.type.includes('essay') ? 'Tự luận' : currentItem.type.includes('tf') ? 'Đúng / Sai' : 'Trắc nghiệm') : currentItem.section}
+                    {language === 'en' ? t(currentItem.type.includes('essay') ? 'Tự luận' : currentItem.type === 'exam_short' ? 'Trả lời ngắn' : currentItem.type.includes('tf') ? 'Đúng / Sai' : 'Trắc nghiệm') : currentItem.section}
                   </span>
                 </div>
                 <div className="flex items-center space-x-4">

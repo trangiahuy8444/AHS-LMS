@@ -84,7 +84,7 @@ export default function QuestionSidebar() {
               {sections.map((sec, secIdx) => (
                 <div key={secIdx} className="space-y-2">
                   <span className="text-[11px] font-black text-slate-600 uppercase tracking-wide block">
-                    {language === 'en' ? t(sec.items[0].item.type.includes('essay') ? 'Tự luận' : sec.items[0].item.type.includes('tf') ? 'Đúng / Sai' : 'Trắc nghiệm') : sec.name.split('(')[0]}
+                    {language === 'en' ? t(sec.items[0].item.type.includes('essay') ? 'Tự luận' : sec.items[0].item.type === 'exam_short' ? 'Trả lời ngắn' : sec.items[0].item.type.includes('tf') ? 'Đúng / Sai' : 'Trắc nghiệm') : sec.name.split('(')[0]}
                   </span>
                   <div className="grid grid-cols-4 sm:grid-cols-5 gap-2">
                     {sec.items.map(({ item, globalIdx }) => {

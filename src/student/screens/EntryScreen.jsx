@@ -23,10 +23,12 @@ export default function EntryScreen() {
 
   if (!(examState === 'entry')) return null;
 
-  const examDurationMinutes = getExamDurationMinutes(config);
+  const bridgeCodes = config.bridgeCodesByClass?.[studentClass] || [];
+  const assignedDuration = bridgeCodes[0] && config.codeDurations?.[`g${grade}_${bridgeCodes[0]}`];
+  const examDurationMinutes = assignedDuration || getExamDurationMinutes(config);
   const configuredCodes = config.activeCodes?.[String(grade)];
   const availableExamCodes = Array.isArray(configuredCodes)
-    ? [...new Set(configuredCodes.filter(code => typeof code === 'string' && code.trim()))]
+    ? [...new Set(configuredCodes.filter(code => typeof code === 'string' && code.trim() && !config.codeDurations?.[`g${grade}_${code}`]))]
     : [];
 
   const onStartClick = () => {
@@ -432,7 +434,7 @@ export default function EntryScreen() {
             )}
           </div>
 
-          {mode === 'exam' && config.codeAllocationMode === 'student_choice' && (
+          {mode === 'exam' && config.codeAllocationMode === 'student_choice' && !config.bridgeCodesByClass?.[studentClass]?.length && (
             <div className="pt-2 space-y-2">
               <label htmlFor="student-exam-code-select" className="block text-sm font-bold text-[#0267B1]">
                 Mã đề thi <span className="text-red-500">*</span>
