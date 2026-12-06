@@ -5,11 +5,11 @@ import StudentIdentity from '../components/StudentIdentity.jsx';
 import { sanitizeStudentFeedback } from '../../shared/studentFeedback.js';
 
 export default function ResultCard() {
-  const {grade,mode,scoreResult:result}=useStudent();
+  const {mode,scoreResult:result}=useStudent();
   const practice=mode==='practice';
   const recovered=isRecoveredAssessment(result);
   const graded=Boolean(result.isGraded && (!recovered || (typeof result.teacherApprovedAt === 'string' && result.teacherApprovedAt.trim() && result.aiEssayProposal == null)));
-  const max=recovered?10:(result.maxScore ?? (grade===10?7.75:7));
+  const max=recovered?10:(result.maxScore ?? 10);
   const feedback=sanitizeStudentFeedback(result.teacherFeedback);
   return (
     <section id="result-capture-card" className="result-card bg-white border border-slate-200 rounded-2xl text-slate-900">

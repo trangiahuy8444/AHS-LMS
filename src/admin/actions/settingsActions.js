@@ -3,7 +3,7 @@
 export function createSettingsActions(s) {
   const { setSubmissions, setConfig, setConfigSavedNotice, examPeriod, examDurationMinutes,
     practiceDurationMinutes, shuffleQuestions, shuffleOptions, requireAllQuestionsAnswered,
-    lockOnExamViolation, lockOnPracticeViolation, preventEarlySubmission, minExamMinutes,
+    lockOnExamViolation, lockOnPracticeViolation, practiceInstantFeedback, preventEarlySubmission, minExamMinutes,
     allowStudentReviewOfficialExam, reminderDurationSeconds,
     googleDriveUrl, googleDriveToken, setIsSyncingDrive, setDriveSyncNotice, setIsTestingDrive,
     setDriveTestMessage, setHasDownloadedBackup, showDialog } = s;
@@ -13,14 +13,15 @@ export function createSettingsActions(s) {
   const handleSaveExamConfig = (e) => {
     if (e && e.preventDefault) e.preventDefault();
     const updated = window.AsianSchoolStorage.saveConfig({
-      examPeriod: examPeriod || 'midterm',
+      examPeriod: examPeriod || 'final',
       examDurationMinutes: parseInt(examDurationMinutes, 10) || 45,
       practiceDurationMinutes: parseInt(practiceDurationMinutes, 10) || 0,
       shuffleQuestions: !!shuffleQuestions,
       shuffleOptions: !!shuffleOptions,
       requireAllQuestionsAnswered: !!requireAllQuestionsAnswered,
       lockOnExamViolation: lockOnExamViolation !== false,
-      lockOnPracticeViolation: !!lockOnPracticeViolation,
+      lockOnPracticeViolation: lockOnPracticeViolation !== false,
+      practiceInstantFeedback: practiceInstantFeedback !== false,
       preventEarlySubmission: preventEarlySubmission !== false,
       minExamMinutes: parseInt(minExamMinutes, 10) || 15,
       allowStudentReviewOfficialExam: !!allowStudentReviewOfficialExam,

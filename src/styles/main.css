@@ -39,8 +39,9 @@
 .live-history > summary { cursor: pointer; color: #475569; font-size: 12px; font-weight: 600; }
 .live-history[open] > summary { margin-bottom: 8px; }
 
-/* Phòng làm bài: giữ các điều khiển trong khung nhìn, chỉ cuộn nội dung dài. */
-.student-workspace { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+/* Phòng làm bài: giữ các điều khiển trong khung nhìn, chỉ cuộn nội dung dài, chống chọn/sao chép văn bản câu hỏi. */
+.student-workspace { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.student-workspace input, .student-workspace textarea { -webkit-user-select: text; user-select: text; }
 .student-workspace > header, .student-workspace > aside { flex: none; }
 .student-workspace > header > div { padding-block: 6px; max-width: none; }
 .student-workspace > header img { max-height: 36px; }

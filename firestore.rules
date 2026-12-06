@@ -421,7 +421,7 @@ service cloud.firestore {
           && d.submittedAt is string && d.submittedAt.size() <= 40
           && (!('answers' in d) || validPracticeAnswers(d.answers))
           && (!('practiceSet' in d) || (('answers' in d) && validPracticeSet(d.practiceSet)))
-          && (!('maxScore' in d) || (d.maxScore is number && d.maxScore in [7, 7.75]))
+          && (!('maxScore' in d) || (d.maxScore is number && d.maxScore in [7, 7.75, 10]))
           && (!('sessionId' in d) || (d.sessionId is string && d.sessionId.size() <= 200))
           && (!('startedAtMs' in d) || (d.startedAtMs is number && d.startedAtMs > 0));
       }

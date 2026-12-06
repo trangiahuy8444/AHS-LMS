@@ -141,54 +141,110 @@ export default function DriveSyncCard() {
 
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
-                <span className="font-bold text-slate-700">Mã nguồn Google Apps Script Đa Tab (5 Sheets Chuẩn):</span>
+                <span className="font-bold text-slate-700">Mã nguồn Google Apps Script Đa Tab (7 Sheets Chuẩn — Có Quy Đổi Điểm KTTX & Thời Gian Ôn Tập):</span>
                 <button
                   type="button"
                   onClick={() => {
                     const code = document.getElementById('apps-script-code-block')?.innerText;
                     if (code && navigator.clipboard) {
                       navigator.clipboard.writeText(code);
-                      alert('Đã sao chép mã nguồn Google Apps Script (5 Sheet) vào clipboard!');
+                      alert('Đã sao chép mã nguồn Google Apps Script (7 Sheet) vào clipboard!');
                     }
                   }}
                   className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg shadow-sm text-[10px] transition flex items-center space-x-1"
                 >
                   <span>📋</span>
-                  <span>Sao Chép Mã Apps Script (5 Sheet)</span>
+                  <span>Sao Chép Mã Apps Script (7 Sheet)</span>
                 </button>
               </div>
               <div id="apps-script-code-block" className="bg-white p-4 rounded-xl border border-slate-300 font-mono-code text-[11px] text-slate-800 overflow-x-auto select-all max-h-96">
                 {`/**
- * ASIAN SCHOOL LMS - GOOGLE APPS SCRIPT WEBHOOK ĐA TAB (5 SHEETS CHUẨN)
- * Phân luồng dữ liệu tự động:
- * 1. On_Tap_De_Cuong: Nhật ký ôn tập đề cương
- * 2. Bai_Thi_Chinh_Thuc: Bảng điểm thi chính thức kèm trạng thái chốt điểm
- * 3. Chi_Tiet_Bai_Lam: Chi tiết câu hỏi và bài làm của thí sinh
- * 4. Giam_Sat_Va_Vi_Pham: Nhật ký vi phạm, đổi máy và giám sát an toàn thi
- * 5. Thong_Ke_Theo_Lop: Thống kê số lượng, điểm TB theo từng lớp
+ * ASIAN SCHOOL LMS - GOOGLE APPS SCRIPT WEBHOOK ĐA TAB (7 SHEETS CHUẨN)
+ * =========================================================================
+ * BỘ MÔN TIN HỌC - TRƯỜNG QUỐC TẾ Á CHÂU (NĂM HỌC 2026 - 2027)
+ *
+ * Tự động phân luồng dữ liệu thành 7 Sheets độc lập:
+ * 1. On_Tap_De_Cuong: Nhật ký từng lượt ôn tập đề cương (16 cột, append-only chống trùng theo Mã Bài Nộp).
+ * 2. Tong_Hop_On_Tap: Bảng tổng hợp theo từng Học sinh + Khối + Đợt (tổng số lượt, tổng thời gian, điểm cao nhất/TB).
+ * 3. Quy_Doi_KTTX: Quy đổi điểm TB KTTX (4 lượt + 1 lượt mỗi điểm trừ; lọc >= 2 phút & <= 2 vi phạm; thang 10).
+ * 4. Bai_Thi_Chinh_Thuc: Bảng điểm thi chính thức, điểm TN, điểm Đ/S, điểm TL kèm trạng thái chốt điểm.
+ * 5. Chi_Tiet_Bai_Lam: Chi tiết từng câu hỏi, lựa chọn của học sinh và kết quả chấm.
+ * 6. Giam_Sat_Va_Vi_Pham: Nhật ký giám sát an toàn thi, vi phạm chuyển tab, DevTools, đổi thiết bị.
+ * 7. Thong_Ke_Theo_Lop: Tổng hợp điểm trung bình, số lượng bài thi nộp theo từng lớp.
  */
 
 var SPREADSHEET_NAME = "AHS_BangDiem_2026";
 var FOLDER_NAME = "AHS-LMS-Archive";
+var MIN_VALID_PRACTICE_SECONDS = 120;
+var MAX_VALID_PRACTICE_VIOLATIONS = 2;
+
+var ON_TAP_HEADERS = [
+  "Thời Điểm", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Lần Làm", "Điểm TN",
+  "Số Câu Đúng", "Vi Phạm", "Thời Gian Làm", "Mã Bài Nộp", "Thời Điểm Bắt Đầu",
+  "Thời Lượng (giây)", "Điểm Đúng/Sai", "Tổng Điểm", "Đợt & Chế Độ"
+];
+
+var TONG_HOP_ON_TAP_HEADERS = [
+  "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Đợt Ôn Tập", "Tổng Số Lượt",
+  "Tổng Thời Gian (giây)", "Tổng Thời Gian", "Điểm Cao Nhất", "Điểm Gần Nhất",
+  "Điểm TB", "Tổng Vi Phạm", "Lần Đầu Làm", "Lần Gần Nhất"
+];
+
+var QUY_DOI_KTTX_HEADERS = [
+  "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Cột Điểm", "Điểm Trừ Trên Lớp (GV nhập)",
+  "Số Lượt Yêu Cầu", "Số Lượt Hợp Lệ", "Tổng Lượt Đã Nộp",
+  "Chi Tiết Điểm Hợp Lệ (Thang 10)", "Điểm TB Quy Đổi KTTX", "Trạng Thái"
+];
+
+var BAI_THI_HEADERS = [
+  "Thời Điểm Nộp", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Mã Đề", "Điểm TN",
+  "Điểm Đúng/Sai", "Điểm TL", "Tổng Điểm", "HS Xác Nhận Điểm", "Thời Điểm Xác Nhận",
+  "Số Lần Làm", "Số Lần Đổi Thiết Bị", "Vi Phạm", "Thời Lượng", "Ghi Chú Nộp Muộn"
+];
+
+var CHI_TIET_HEADERS = [
+  "Thời Điểm", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Mã Đề", "Lượt Thi",
+  "Câu Số", "Loại Câu", "Câu Trả Lời Của HS", "Kết Quả Đánh Giá", "Điểm Đạt"
+];
+
+var GIAM_SAT_HEADERS = [
+  "Thời Điểm", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Mã Đề", "Loại Sự Kiện",
+  "Số Lần Vi Phạm", "Lý Do Khóa", "Thời Lượng Đã Làm", "Trạng Thái Xử Lý"
+];
+
+var THONG_KE_HEADERS = [
+  "Khối", "Lớp", "Sĩ Số Tham Gia", "Số Bài Đã Nộp", "Điểm TB",
+  "Điểm Cao Nhất", "Điểm Thấp Nhất", "Số Bài Nộp Muộn", "Số Bài Vi Phạm"
+];
 
 function initSheet() {
   var ss = getOrCreateSpreadsheet();
-  getOrCreateTab(ss, "On_Tap_De_Cuong", [
-    "Thời Điểm", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Lần Làm", "Điểm TN", "Số Câu Đúng", "Vi Phạm", "Thời Gian Làm"
-  ]);
-  getOrCreateTab(ss, "Bai_Thi_Chinh_Thuc", [
-    "Thời Điểm Nộp", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Mã Đề", "Điểm TN", "Điểm Đúng/Sai", "Điểm TL", "Tổng Điểm", "HS Xác Nhận Điểm", "Thời Điểm Xác Nhận", "Số Lần Làm", "Số Lần Đổi Thiết Bị", "Vi Phạm", "Thời Lượng", "Ghi Chú Nộp Muộn"
-  ]);
-  getOrCreateTab(ss, "Chi_Tiet_Bai_Lam", [
-    "Thời Điểm", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Mã Đề", "Lượt Thi", "Câu Số", "Loại Câu", "Câu Trả Lời Của HS", "Kết Quả Đánh Giá", "Điểm Đạt"
-  ]);
-  getOrCreateTab(ss, "Giam_Sat_Va_Vi_Pham", [
-    "Thời Điểm", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Mã Đề", "Loại Sự Kiện", "Số Lần Vi Phạm", "Lý Do Khóa", "Thời Lượng Đã Làm"
-  ]);
-  getOrCreateTab(ss, "Thong_Ke_Theo_Lop", [
-    "Khối", "Lớp", "Sĩ Số Tham Gia", "Số Bài Đã Nộp", "Điểm TB", "Điểm Cao Nhất", "Điểm Thấp Nhất", "Số Bài Nộp Muộn", "Số Bài Vi Phạm"
-  ]);
-  Logger.log("Đã khởi tạo thành công 5 sheets: " + ss.getUrl());
+  getOrCreateTab(ss, "On_Tap_De_Cuong", ON_TAP_HEADERS);
+  getOrCreateTab(ss, "Tong_Hop_On_Tap", TONG_HOP_ON_TAP_HEADERS);
+  getOrCreateTab(ss, "Quy_Doi_KTTX", QUY_DOI_KTTX_HEADERS);
+  getOrCreateTab(ss, "Bai_Thi_Chinh_Thuc", BAI_THI_HEADERS);
+  getOrCreateTab(ss, "Chi_Tiet_Bai_Lam", CHI_TIET_HEADERS);
+  getOrCreateTab(ss, "Giam_Sat_Va_Vi_Pham", GIAM_SAT_HEADERS);
+  getOrCreateTab(ss, "Thong_Ke_Theo_Lop", THONG_KE_HEADERS);
+  Logger.log("Đã khởi tạo thành công 7 sheets: " + ss.getUrl());
+}
+
+function onOpen() {
+  try {
+    SpreadsheetApp.getUi()
+      .createMenu("⚡ Tiện ích AHS")
+      .addItem("🔄 Tính lại bảng Quy_Doi_KTTX (sau khi nhập Điểm Trừ)", "tinhLaiQuyDoiKTTX")
+      .addToUi();
+  } catch (e) { /* bỏ qua khi chạy ở ngữ cảnh không có UI */ }
+}
+
+function tinhLaiQuyDoiKTTX() {
+  var ss = getOrCreateSpreadsheet();
+  rebuildPracticeSummary(ss);
+  rebuildKttxConversionSheet(ss);
+  try {
+    SpreadsheetApp.getUi().alert("✅ Đã tính lại bảng Quy_Doi_KTTX theo điểm trừ và lọc lượt hợp lệ (>= 2 phút, <= 2 vi phạm)!");
+  } catch (e) { /* ignore */ }
 }
 
 function getOrCreateSpreadsheet() {
@@ -221,138 +277,327 @@ function getOrCreateTab(ss, tabName, headers) {
       .setBackground("#0267B1")
       .setFontColor("#ffffff");
     sheet.setFrozenRows(1);
+  } else if (headers && headers.length && sheet.getLastColumn() < headers.length) {
+    var oldCols = sheet.getLastColumn();
+    var missing = headers.slice(oldCols);
+    if (missing.length > 0) {
+      sheet.getRange(1, oldCols + 1, 1, missing.length)
+        .setValues([missing])
+        .setFontWeight("bold")
+        .setBackground("#0267B1")
+        .setFontColor("#ffffff");
+    }
   }
   return sheet;
 }
 
-function onOpen() {
-  SpreadsheetApp.getUi()
-    .createMenu('⚡ Tiện ích AHS')
-    .addItem('🧹 Chuẩn hóa Lần Làm & Điểm Ôn Tập (Sửa số 130, 256... và Điểm 0)', 'chuanHoaDuLieuOnTap')
-    .addToUi();
+function formatDurationVn(seconds) {
+  var sec = Math.max(0, Math.round(Number(seconds) || 0));
+  var mins = Math.floor(sec / 60);
+  var rem = sec % 60;
+  return mins + " phút " + (rem < 10 ? "0" : "") + rem + " giây";
 }
 
-function chuanHoaDuLieuOnTap() {
-  var ss = getOrCreateSpreadsheet();
-  var sheet = ss.getSheetByName("On_Tap_De_Cuong");
-  if (!sheet) {
-    SpreadsheetApp.getUi().alert("Không tìm thấy tab On_Tap_De_Cuong!");
-    return;
-  }
+function isAuthorized(data) {
+  try {
+    var expected = PropertiesService.getScriptProperties().getProperty("WEBHOOK_TOKEN");
+    if (expected && String(expected).trim() !== "") {
+      return String(data.token || "").trim() === String(expected).trim();
+    }
+  } catch (e) { /* bỏ qua nếu không đọc được PropertiesService */ }
+  return true;
+}
+
+function buildPracticeRow(p) {
+  var attempts = Math.max(1, Number(p.attemptNumber) || Number(p.totalAttempts) || 1);
+  var durationSec = Math.max(0, Math.round(Number(p.durationSeconds) || 0));
+  var durationText = p.durationFormatted && String(p.durationFormatted).trim() !== ""
+    ? String(p.durationFormatted)
+    : formatDurationVn(durationSec);
+  var mcqPts = Number(p.mcqPoints !== undefined ? p.mcqPoints : (p.score || 0)) || 0;
+  var tfPts = Number(p.tfPoints || 0) || 0;
+  var finalPts = Number(p.finalScore !== undefined ? p.finalScore : (mcqPts + tfPts)) || 0;
+  var period = p.examPeriod || "final";
+  var feedbackLabel = p.instantFeedback === false ? "Ẩn đáp án" : "Hiện đáp án ngay";
+  var submissionId = p.id || ((p.studentId || p.studentCode || "") + "|" + (p.submittedAt || "") + "|" + attempts);
+  return [
+    p.submittedAt || new Date().toISOString(),
+    p.studentId || p.studentCode || "",
+    p.fullName || "",
+    p.grade || "",
+    p.studentClass || "",
+    attempts,
+    mcqPts,
+    p.correctCount !== undefined ? p.correctCount : "",
+    p.violations || 0,
+    durationText,
+    submissionId,
+    p.startedAt || "",
+    durationSec,
+    tfPts,
+    finalPts,
+    period + " | " + feedbackLabel
+  ];
+}
+
+function appendPracticeRowsDedup(ss, list) {
+  var sheet = getOrCreateTab(ss, "On_Tap_De_Cuong", ON_TAP_HEADERS);
+  var existingIds = {};
   var lastRow = sheet.getLastRow();
-  if (lastRow <= 1) {
-    SpreadsheetApp.getUi().alert("Chưa có dữ liệu học sinh trong tab On_Tap_De_Cuong!");
-    return;
+  if (lastRow > 1) {
+    var existingVals = sheet.getRange(2, 1, lastRow - 1, Math.min(sheet.getLastColumn(), ON_TAP_HEADERS.length)).getValues();
+    for (var i = 0; i < existingVals.length; i++) {
+      var r = existingVals[i];
+      if (r[10]) existingIds[String(r[10])] = true;
+      existingIds[String(r[0]) + "|" + String(r[1]) + "|" + String(r[5])] = true;
+    }
   }
-  
-  var range = sheet.getRange(2, 1, lastRow - 1, 10);
-  var values = range.getValues();
-  var updatedCount = 0;
-  
+  var toAppend = [];
+  for (var j = 0; j < list.length; j++) {
+    var item = list[j];
+    var row = buildPracticeRow(item);
+    var keyId = String(row[10]);
+    var keyFallback = String(row[0]) + "|" + String(row[1]) + "|" + String(row[5]);
+    if (!existingIds[keyId] && !existingIds[keyFallback]) {
+      existingIds[keyId] = true;
+      existingIds[keyFallback] = true;
+      toAppend.push(row);
+    }
+  }
+  if (toAppend.length > 0) {
+    sheet.getRange(sheet.getLastRow() + 1, 1, toAppend.length, ON_TAP_HEADERS.length).setValues(toAppend);
+  }
+  rebuildPracticeSummary(ss);
+  return toAppend.length;
+}
+
+function rebuildPracticeSummary(ss) {
+  var sheet = getOrCreateTab(ss, "On_Tap_De_Cuong", ON_TAP_HEADERS);
+  var summarySheet = getOrCreateTab(ss, "Tong_Hop_On_Tap", TONG_HOP_ON_TAP_HEADERS);
+  var lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return;
+
+  var values = sheet.getRange(2, 1, lastRow - 1, Math.min(sheet.getLastColumn(), ON_TAP_HEADERS.length)).getValues();
+  var map = {};
+  var keys = [];
   for (var i = 0; i < values.length; i++) {
-    var row = values[i];
-    var grade = Number(row[3]) || 10;
-    var attempt = Number(row[5]);
-    var score = Number(row[6]);
-    var correct = Number(row[7]);
-    
-    if (attempt > 20 || isNaN(attempt) || attempt <= 0) {
-      row[5] = 1;
-      updatedCount++;
+    var r = values[i];
+    var studentId = String(r[1] || "").trim();
+    if (!studentId) continue;
+    var grade = String(r[3] || "").trim();
+    var modeText = String(r[15] || "final");
+    var period = modeText.split("|")[0].trim() || "final";
+    var aggKey = studentId + "|" + grade + "|" + period;
+    var durSec = Math.max(0, Math.round(Number(r[12]) || 0));
+    var totalScore = Number(r[14] !== "" && r[14] !== undefined ? r[14] : r[6]) || 0;
+    var submittedAt = String(r[0] || "");
+    var violations = Number(r[8]) || 0;
+
+    if (!map[aggKey]) {
+      keys.push(aggKey);
+      map[aggKey] = {
+        studentId: studentId,
+        fullName: String(r[2] || ""),
+        grade: r[3] || "",
+        studentClass: String(r[4] || ""),
+        period: period,
+        count: 0,
+        totalSec: 0,
+        maxScore: totalScore,
+        lastScore: totalScore,
+        sumScore: 0,
+        violations: 0,
+        firstAt: submittedAt,
+        lastAt: submittedAt
+      };
     }
-    
-    if ((score === 0 || isNaN(score)) && correct > 0) {
-      var totalQ = (grade === 10 ? 19 : 28);
-      var calcScore = Math.round((correct / totalQ) * 10 * 10) / 10;
-      row[6] = calcScore;
-      updatedCount++;
+    var g = map[aggKey];
+    if (r[2]) g.fullName = String(r[2]);
+    if (r[4]) g.studentClass = String(r[4]);
+    g.count += 1;
+    g.totalSec += durSec;
+    g.sumScore += totalScore;
+    g.violations += violations;
+    if (totalScore > g.maxScore) g.maxScore = totalScore;
+    if (submittedAt && (!g.firstAt || submittedAt < g.firstAt)) g.firstAt = submittedAt;
+    if (!g.lastAt || submittedAt >= g.lastAt) {
+      g.lastAt = submittedAt;
+      g.lastScore = totalScore;
     }
   }
-  
-  range.setValues(values);
-  SpreadsheetApp.getUi().alert("✅ Đã chuẩn hóa thành công " + updatedCount + " ô dữ liệu trên tab On_Tap_De_Cuong!");
+
+  var outRows = [];
+  for (var k = 0; k < keys.length; k++) {
+    var item = map[keys[k]];
+    var avg = item.count > 0 ? Math.round((item.sumScore / item.count) * 100) / 100 : 0;
+    outRows.push([
+      item.studentId,
+      item.fullName,
+      item.grade,
+      item.studentClass,
+      item.period,
+      item.count,
+      item.totalSec,
+      formatDurationVn(item.totalSec),
+      item.maxScore,
+      item.lastScore,
+      avg,
+      item.violations,
+      item.firstAt,
+      item.lastAt
+    ]);
+  }
+  if (summarySheet.getLastRow() > 1) {
+    summarySheet.getRange(2, 1, summarySheet.getLastRow() - 1, TONG_HOP_ON_TAP_HEADERS.length).clearContent();
+  }
+  if (outRows.length > 0) {
+    summarySheet.getRange(2, 1, outRows.length, TONG_HOP_ON_TAP_HEADERS.length).setValues(outRows);
+  }
+  rebuildKttxConversionSheet(ss);
+}
+
+function rebuildKttxConversionSheet(ss) {
+  var sheet = getOrCreateTab(ss, "On_Tap_De_Cuong", ON_TAP_HEADERS);
+  var kttxSheet = getOrCreateTab(ss, "Quy_Doi_KTTX", QUY_DOI_KTTX_HEADERS);
+
+  // Bảo toàn cột Điểm Trừ Trên Lớp (cột F) giáo viên đã nhập sẵn
+  var deductionMap = {};
+  var kLastRow = kttxSheet.getLastRow();
+  if (kLastRow > 1) {
+    var existingKttx = kttxSheet.getRange(2, 1, kLastRow - 1, Math.min(kttxSheet.getLastColumn(), QUY_DOI_KTTX_HEADERS.length)).getValues();
+    for (var dIdx = 0; dIdx < existingKttx.length; dIdx++) {
+      var kRow = existingKttx[dIdx];
+      var kId = String(kRow[0] || "").trim();
+      var kGrade = String(kRow[2] || "").trim();
+      if (kId) {
+        var dVal = Math.max(0, Math.round(Number(kRow[5]) || 0));
+        deductionMap[kId + "|" + kGrade] = dVal;
+      }
+    }
+  }
+
+  var lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return;
+  var values = sheet.getRange(2, 1, lastRow - 1, Math.min(sheet.getLastColumn(), ON_TAP_HEADERS.length)).getValues();
+
+  var studentMap = {};
+  var studentKeys = [];
+  for (var i = 0; i < values.length; i++) {
+    var r = values[i];
+    var studentId = String(r[1] || "").trim();
+    if (!studentId) continue;
+    var periodMode = String(r[15] || "");
+    if (periodMode && periodMode.split("|")[0].trim() === "midterm") continue;
+
+    var grade = String(r[3] || "").trim();
+    var aggKey = studentId + "|" + grade;
+    if (!studentMap[aggKey]) {
+      studentKeys.push(aggKey);
+      studentMap[aggKey] = {
+        studentId: studentId,
+        fullName: String(r[2] || ""),
+        grade: r[3] || "",
+        studentClass: String(r[4] || ""),
+        totalSubmitted: 0,
+        validScores: []
+      };
+    }
+    var st = studentMap[aggKey];
+    if (r[2]) st.fullName = String(r[2]);
+    if (r[4]) st.studentClass = String(r[4]);
+    st.totalSubmitted += 1;
+
+    var durSec = Math.round(Number(r[12]) || 0);
+    var violations = Number(r[8]) || 0;
+    var score10 = Number(r[14] !== "" && r[14] !== undefined ? r[14] : r[6]) || 0;
+    if (durSec >= MIN_VALID_PRACTICE_SECONDS && violations <= MAX_VALID_PRACTICE_VIOLATIONS) {
+      st.validScores.push(score10);
+    }
+  }
+
+  var rows = [];
+  for (var j = 0; j < studentKeys.length; j++) {
+    var key = studentKeys[j];
+    var item = studentMap[key];
+    var deductions = deductionMap[key] || 0;
+    var requiredAttempts = 4 + deductions;
+    var sortedDesc = item.validScores.slice().sort(function (a, b) { return b - a; });
+    var topN = sortedDesc.slice(0, requiredAttempts);
+    var sum = 0;
+    for (var sIdx = 0; sIdx < topN.length; sIdx++) sum += topN[sIdx];
+    var avgKttx = requiredAttempts > 0 ? Math.round((sum / requiredAttempts) * 10) / 10 : 0;
+    var colLabel = Number(item.grade) === 10 ? "KTTX 3" : "KTTX 2";
+    var validCount = item.validScores.length;
+    var statusText = validCount >= requiredAttempts
+      ? ("Đủ lượt (" + validCount + "/" + requiredAttempts + ")")
+      : ("Thiếu " + (requiredAttempts - validCount) + " lượt (" + validCount + "/" + requiredAttempts + ")");
+
+    rows.push([
+      item.studentId,
+      item.fullName,
+      item.grade,
+      item.studentClass,
+      colLabel,
+      deductions,
+      requiredAttempts,
+      validCount,
+      item.totalSubmitted,
+      topN.join(", "),
+      avgKttx,
+      statusText
+    ]);
+  }
+
+  if (kLastRow > 1) {
+    kttxSheet.getRange(2, 1, kLastRow - 1, QUY_DOI_KTTX_HEADERS.length).clearContent();
+  }
+  if (rows.length > 0) {
+    kttxSheet.getRange(2, 1, rows.length, QUY_DOI_KTTX_HEADERS.length).setValues(rows);
+  }
 }
 
 function doPost(e) {
   try {
     var data = JSON.parse(e.postData.contents);
+    if (!isAuthorized(data)) {
+      return ContentService.createTextOutput(JSON.stringify({ success: false, error: "Token không hợp lệ" }))
+        .setMimeType(ContentService.MimeType.JSON);
+    }
     var ss = getOrCreateSpreadsheet();
 
-    // 1. Kiểm tra kết nối
-    if (data.action === 'test_connection') {
-      var tSheet = getOrCreateTab(ss, "Bai_Thi_Chinh_Thuc", [
-        "Thời Điểm Nộp", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Mã Đề", "Điểm TN", "Điểm Đúng/Sai", "Điểm TL", "Tổng Điểm", "HS Xác Nhận Điểm", "Thời Điểm Xác Nhận", "Số Lần Làm", "Số Lần Đổi Thiết Bị", "Vi Phạm", "Thời Lượng", "Ghi Chú Nộp Muộn"
-      ]);
+    // 1. Kiểm tra kết nối từ Admin LMS
+    if (data.action === "test_connection") {
+      initSheet();
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
-        message: "Kết nối thành công tới 5 tab Google Sheets!",
+        message: "Kết nối thành công tới 7 tab Google Sheets (bao gồm On_Tap_De_Cuong, Tong_Hop_On_Tap & Quy_Doi_KTTX)!",
         spreadsheetName: ss.getName()
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 2. Ôn tập đề cương -> Ghi vào On_Tap_De_Cuong
-    if (data.action === 'sync_practice' && data.submission) {
-      var p = data.submission;
-      var pAttempts = Number(p.attemptNumber) || 1;
-      if (pAttempts > 20) pAttempts = 1;
-      var pMcq = (p.mcqPoints !== undefined && Number(p.mcqPoints) > 0) ? Number(p.mcqPoints) : (Number(p.finalScore) || Number(p.score) || 0);
-      if (pMcq === 0 && Number(p.correctCount) > 0) {
-        var pTot = Number(p.totalQuestions) || (Number(p.grade) === 10 ? 19 : 28);
-        pMcq = Math.round((Number(p.correctCount) / pTot) * 10 * 10) / 10;
-      }
-      var sheetPractice = getOrCreateTab(ss, "On_Tap_De_Cuong", [
-        "Thời Điểm", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Lần Làm", "Điểm TN", "Số Câu Đúng", "Vi Phạm", "Thời Gian Làm"
-      ]);
-      sheetPractice.appendRow([
-        p.submittedAt || new Date().toISOString(),
-        p.studentId || p.studentCode || "",
-        p.fullName || "",
-        p.grade || "",
-        p.studentClass || "",
-        pAttempts,
-        pMcq,
-        p.correctCount !== undefined ? p.correctCount : "",
-        p.violations || 0,
-        p.durationFormatted || "30 phút"
-      ]);
-      return ContentService.createTextOutput(JSON.stringify({ success: true, sheet: "On_Tap_De_Cuong" }))
-        .setMimeType(ContentService.MimeType.JSON);
+    // 2. Ôn tập đề cương -> Append-only vào On_Tap_De_Cuong & cập nhật Tong_Hop_On_Tap
+    if (data.action === "sync_practice" && data.submission) {
+      var appended = appendPracticeRowsDedup(ss, [data.submission]);
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true,
+        sheet: "On_Tap_De_Cuong",
+        appended: appended
+      })).setMimeType(ContentService.MimeType.JSON);
     }
 
-    // 3. Thi chính thức -> Ghi vào Bai_Thi_Chinh_Thuc, Chi_Tiet_Bai_Lam, Giam_Sat_Va_Vi_Pham
-    if ((data.action === 'sync_exam' || data.action === 'sync_row') && data.submission) {
+    // 3. Thi chính thức (hoặc sync_row)
+    if ((data.action === "sync_exam" || data.action === "sync_row") && data.submission) {
       var s = data.submission;
-      var isPractice = s.mode === 'practice';
-      if (isPractice) {
-        var sAttempts = Number(s.attemptNumber) || 1;
-        if (sAttempts > 20) sAttempts = 1;
-        var sMcq = (s.mcqPoints !== undefined && Number(s.mcqPoints) > 0) ? Number(s.mcqPoints) : (Number(s.finalScore) || Number(s.score) || 0);
-        if (sMcq === 0 && Number(s.correctCount) > 0) {
-          var sTot = Number(s.totalQuestions) || (Number(s.grade) === 10 ? 19 : 28);
-          sMcq = Math.round((Number(s.correctCount) / sTot) * 10 * 10) / 10;
-        }
-        var sheetP = getOrCreateTab(ss, "On_Tap_De_Cuong", [
-          "Thời Điểm", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Lần Làm", "Điểm TN", "Số Câu Đúng", "Vi Phạm", "Thời Gian Làm"
-        ]);
-        sheetP.appendRow([
-          s.submittedAt || new Date().toISOString(),
-          s.studentId || s.studentCode || "",
-          s.fullName || "",
-          s.grade || "",
-          s.studentClass || "",
-          sAttempts,
-          sMcq,
-          s.correctCount !== undefined ? s.correctCount : "",
-          s.violations || 0,
-          s.durationFormatted || "30 phút"
-        ]);
-        return ContentService.createTextOutput(JSON.stringify({ success: true, sheet: "On_Tap_De_Cuong" }))
-          .setMimeType(ContentService.MimeType.JSON);
+      if (s.mode === "practice") {
+        var addedP = appendPracticeRowsDedup(ss, [s]);
+        return ContentService.createTextOutput(JSON.stringify({
+          success: true,
+          sheet: "On_Tap_De_Cuong",
+          appended: addedP
+        })).setMimeType(ContentService.MimeType.JSON);
       }
 
-      var sheetExam = getOrCreateTab(ss, "Bai_Thi_Chinh_Thuc", [
-        "Thời Điểm Nộp", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Mã Đề", "Điểm TN", "Điểm Đúng/Sai", "Điểm TL", "Tổng Điểm", "HS Xác Nhận Điểm", "Thời Điểm Xác Nhận", "Số Lần Làm", "Số Lần Đổi Thiết Bị", "Vi Phạm", "Thời Lượng", "Ghi Chú Nộp Muộn"
-      ]);
+      var sheetExam = getOrCreateTab(ss, "Bai_Thi_Chinh_Thuc", BAI_THI_HEADERS);
       var examRow = [
         s.submittedAt || new Date().toISOString(),
         s.studentId || s.studentCode || "",
@@ -374,17 +619,13 @@ function doPost(e) {
       ];
       sheetExam.appendRow(examRow);
 
-      // Nếu có tab BangDiem, ghi đồng thời vào BangDiem
       var sheetBangDiem = ss.getSheetByName("BangDiem");
       if (sheetBangDiem) {
         sheetBangDiem.appendRow(examRow);
       }
 
-      // Ghi giám sát an toàn thi nếu có vi phạm hoặc đổi máy
       if (s.violations > 0 || s.deviceChanges > 0) {
-        var sheetMon = getOrCreateTab(ss, "Giam_Sat_Va_Vi_Pham", [
-          "Thời Điểm", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Mã Đề", "Loại Sự Kiện", "Số Lần Vi Phạm", "Lý Do Khóa", "Thời Lượng Đã Làm"
-        ]);
+        var sheetMon = getOrCreateTab(ss, "Giam_Sat_Va_Vi_Pham", GIAM_SAT_HEADERS);
         sheetMon.appendRow([
           s.submittedAt || new Date().toISOString(),
           s.studentId || "",
@@ -394,18 +635,16 @@ function doPost(e) {
           s.examCode || "",
           s.violations >= 3 ? "Khóa Màn Hình Vi Phạm" : (s.deviceChanges > 0 ? "Đổi Thiết Bị" : "Cảnh Báo Vi Phạm"),
           s.violations || 0,
-          s.violations >= 3 ? "Chuyển tab / Thoát toàn màn hình quá 3 lần" : "",
-          s.durationFormatted || ""
+          s.violations >= 3 ? "Chuyển tab / Thoát toàn màn hình quá 3 lần hoặc mở DevTools" : "",
+          s.durationFormatted || "",
+          "Đã ghi nhận hệ thống"
         ]);
       }
 
-      // Ghi chi tiết câu trả lời nếu có
-      if (data.answers && typeof data.answers === 'object') {
-        var sheetAns = getOrCreateTab(ss, "Chi_Tiet_Bai_Lam", [
-          "Thời Điểm", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Mã Đề", "Lượt Thi", "Câu Số", "Loại Câu", "Câu Trả Lời Của HS", "Kết Quả Đánh Giá", "Điểm Đạt"
-        ]);
+      if (data.answers && typeof data.answers === "object") {
+        var sheetAns = getOrCreateTab(ss, "Chi_Tiet_Bai_Lam", CHI_TIET_HEADERS);
         var mcq = data.answers.mcq || {};
-        var letters = ['A', 'B', 'C', 'D'];
+        var letters = ["A", "B", "C", "D"];
         for (var qNum in mcq) {
           sheetAns.appendRow([
             s.submittedAt || new Date().toISOString(),
@@ -429,17 +668,14 @@ function doPost(e) {
     }
 
     // 4. Đồng bộ toàn bộ dữ liệu & Thống kê theo lớp -> sync_all
-    if (data.action === 'sync_all' || data.action === 'backup_file') {
+    if (data.action === "sync_all" || data.action === "backup_file") {
       var examList = data.submissions || [];
       var practiceList = data.practiceSubmissions || [];
 
-      // 4.1 Đổ toàn bộ bài thi chính thức vào Bai_Thi_Chinh_Thuc & BangDiem
       if (examList.length > 0) {
-        var sheetExam = getOrCreateTab(ss, "Bai_Thi_Chinh_Thuc", [
-          "Thời Điểm Nộp", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Mã Đề", "Điểm TN", "Điểm Đúng/Sai", "Điểm TL", "Tổng Điểm", "HS Xác Nhận Điểm", "Thời Điểm Xác Nhận", "Số Lần Làm", "Số Lần Đổi Thiết Bị", "Vi Phạm", "Thời Lượng", "Ghi Chú Nộp Muộn"
-        ]);
-        if (sheetExam.getLastRow() > 1) {
-          sheetExam.getRange(2, 1, sheetExam.getLastRow() - 1, sheetExam.getLastColumn()).clearContent();
+        var sheetExamAll = getOrCreateTab(ss, "Bai_Thi_Chinh_Thuc", BAI_THI_HEADERS);
+        if (sheetExamAll.getLastRow() > 1) {
+          sheetExamAll.getRange(2, 1, sheetExamAll.getLastRow() - 1, sheetExamAll.getLastColumn()).clearContent();
         }
         var examRows = [];
         for (var i = 0; i < examList.length; i++) {
@@ -465,62 +701,26 @@ function doPost(e) {
           ]);
         }
         if (examRows.length > 0) {
-          sheetExam.getRange(2, 1, examRows.length, examRows[0].length).setValues(examRows);
+          sheetExamAll.getRange(2, 1, examRows.length, examRows[0].length).setValues(examRows);
         }
 
-        // Đồng bộ luôn vào tab BangDiem nếu có sẵn
-        var sheetBangDiem = ss.getSheetByName("BangDiem");
-        if (sheetBangDiem) {
-          if (sheetBangDiem.getLastRow() > 1) {
-            sheetBangDiem.getRange(2, 1, sheetBangDiem.getLastRow() - 1, sheetBangDiem.getLastColumn()).clearContent();
+        var sheetBangDiemAll = ss.getSheetByName("BangDiem");
+        if (sheetBangDiemAll) {
+          if (sheetBangDiemAll.getLastRow() > 1) {
+            sheetBangDiemAll.getRange(2, 1, sheetBangDiemAll.getLastRow() - 1, sheetBangDiemAll.getLastColumn()).clearContent();
           }
-          if (examRows.length > 0 && sheetBangDiem.getLastColumn() >= examRows[0].length) {
-            sheetBangDiem.getRange(2, 1, examRows.length, examRows[0].length).setValues(examRows);
+          if (examRows.length > 0 && sheetBangDiemAll.getLastColumn() >= examRows[0].length) {
+            sheetBangDiemAll.getRange(2, 1, examRows.length, examRows[0].length).setValues(examRows);
           }
         }
       }
 
-      // 4.2 Đổ toàn bộ bài ôn tập vào On_Tap_De_Cuong
       if (practiceList.length > 0) {
-        var sheetP = getOrCreateTab(ss, "On_Tap_De_Cuong", [
-          "Thời Điểm", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Lần Làm", "Điểm TN", "Số Câu Đúng", "Vi Phạm", "Thời Gian Làm"
-        ]);
-        if (sheetP.getLastRow() > 1) {
-          sheetP.getRange(2, 1, sheetP.getLastRow() - 1, sheetP.getLastColumn()).clearContent();
-        }
-        var pRows = [];
-        for (var j = 0; j < practiceList.length; j++) {
-          var p = practiceList[j];
-          var pAttempts = Number(p.attemptNumber) || 1;
-          if (pAttempts > 20) pAttempts = 1;
-          var pMcq = (p.mcqPoints !== undefined && Number(p.mcqPoints) > 0) ? Number(p.mcqPoints) : (Number(p.finalScore) || Number(p.score) || 0);
-          if (pMcq === 0 && Number(p.correctCount) > 0) {
-            var pTot = Number(p.totalQuestions) || (Number(p.grade) === 10 ? 19 : 28);
-            pMcq = Math.round((Number(p.correctCount) / pTot) * 10 * 10) / 10;
-          }
-          pRows.push([
-            p.submittedAt || "",
-            p.studentId || p.studentCode || "",
-            p.fullName || "",
-            p.grade || "",
-            p.studentClass || "",
-            pAttempts,
-            pMcq,
-            p.correctCount !== undefined ? p.correctCount : "",
-            p.violations || 0,
-            p.durationFormatted || "30 phút"
-          ]);
-        }
-        if (pRows.length > 0) {
-          sheetP.getRange(2, 1, pRows.length, pRows[0].length).setValues(pRows);
-        }
+        appendPracticeRowsDedup(ss, practiceList);
       }
 
-      // 4.3 Thống kê theo lớp vào Thong_Ke_Theo_Lop
       if (examList.length > 0) {
-        var sheetStats = getOrCreateTab(ss, "Thong_Ke_Theo_Lop", [
-          "Khối", "Lớp", "Sĩ Số Tham Gia", "Số Bài Đã Nộp", "Điểm TB", "Điểm Cao Nhất", "Điểm Thấp Nhất", "Số Bài Nộp Muộn", "Số Bài Vi Phạm"
-        ]);
+        var sheetStats = getOrCreateTab(ss, "Thong_Ke_Theo_Lop", THONG_KE_HEADERS);
         if (sheetStats.getLastRow() > 1) {
           sheetStats.getRange(2, 1, sheetStats.getLastRow() - 1, sheetStats.getLastColumn()).clearContent();
         }
@@ -554,12 +754,11 @@ function doPost(e) {
         }
       }
 
-      // 4.4 Ghi danh sách vi phạm vào Giam_Sat_Va_Vi_Pham
-      var vioSubs = examList.filter(function(x) { return (x.violations && x.violations > 0) || (x.deviceChanges && x.deviceChanges > 0); });
+      var vioSubs = examList.concat(practiceList).filter(function (x) {
+        return (x.violations && x.violations > 0) || (x.deviceChanges && x.deviceChanges > 0);
+      });
       if (vioSubs.length > 0) {
-        var sheetVio = getOrCreateTab(ss, "Giam_Sat_Va_Vi_Pham", [
-          "Thời Điểm", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Mã Đề", "Loại Sự Kiện", "Số Lần Vi Phạm", "Lý Do Khóa", "Thời Lượng Đã Làm"
-        ]);
+        var sheetVio = getOrCreateTab(ss, "Giam_Sat_Va_Vi_Pham", GIAM_SAT_HEADERS);
         if (sheetVio.getLastRow() > 1) {
           sheetVio.getRange(2, 1, sheetVio.getLastRow() - 1, sheetVio.getLastColumn()).clearContent();
         }
@@ -572,11 +771,12 @@ function doPost(e) {
             vs.fullName || "",
             vs.grade || "",
             vs.studentClass || "",
-            vs.examCode || "",
+            vs.examCode || (vs.mode === "practice" ? "ON_TAP" : ""),
             vs.violations >= 3 ? "Khóa Màn Hình Vi Phạm" : (vs.deviceChanges > 0 ? "Đổi Thiết Bị" : "Cảnh Báo Vi Phạm"),
             vs.violations || 0,
-            vs.violations >= 3 ? "Chuyển tab / Thoát toàn màn hình quá 3 lần" : "",
-            vs.durationFormatted || ""
+            vs.violations >= 3 ? "Chuyển tab / Thoát toàn màn hình quá 3 lần hoặc mở DevTools" : "",
+            vs.durationFormatted || "",
+            "Đã ghi nhận hệ thống"
           ]);
         }
         if (vioRows.length > 0) {
@@ -584,7 +784,6 @@ function doPost(e) {
         }
       }
 
-      // 4.5 Lưu file JSON backup lên Google Drive
       if (data.jsonContent) {
         var folders = DriveApp.getFoldersByName(FOLDER_NAME);
         var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(FOLDER_NAME);
@@ -594,7 +793,7 @@ function doPost(e) {
 
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
-        message: "Đã đồng bộ trọn vẹn toàn bộ các trang tính và sao lưu Google Drive!",
+        message: "Đã đồng bộ dữ liệu 7 tab (bao gồm nhật ký, tổng hợp & quy đổi KTTX) và sao lưu Google Drive!",
         examCount: examList.length,
         practiceCount: practiceList.length
       })).setMimeType(ContentService.MimeType.JSON);

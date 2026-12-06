@@ -49,11 +49,12 @@
     },
     examDurationMinutes: 45,
     practiceDurationMinutes: 0, // 0 = Không giới hạn thời gian (Tự do), hoặc 15, 30, 45 phút
-    examPeriod: 'midterm', // 'midterm' (Thi Giữa HK1) | 'final' (Thi Cuối HK1)
+    examPeriod: 'final', // 'midterm' (Thi Giữa HK1) | 'final' (Thi Cuối HK1)
     shuffleQuestions: true, // Bật/Tắt trộn thứ tự câu hỏi
     shuffleOptions: true, // Bật/Tắt xáo trộn vị trí 4 phương án A/B/C/D
     requireAllQuestionsAnswered: false, // Bật/Tắt bắt buộc làm hết tất cả câu hỏi (không được bỏ trống khi nộp)
     allowPracticeReview: true,
+    practiceInstantFeedback: true, // Ôn tập đề cương: Hiện đáp án ngay sau khi chọn (Admin có thể bật/tắt)
     allowExamReview: false, // Trong lúc thi không hiện đáp án ngay
     // Mật khẩu phòng thi lưu ở exam_secrets/room (chỉ giáo viên đọc), firestore.rules đối chiếu khi học sinh vào phòng thi.
     // Đăng nhập quản trị dùng Firebase Auth, không còn mật khẩu admin trong mã nguồn.
@@ -62,9 +63,9 @@
     tfScoringPolicy: 'coefficient',
     // Số lượt làm bài thi chính thức tối đa cho mỗi mã LMS (giáo viên cấp thêm lượt cho từng học sinh trong tab Bài nộp)
     maxExamAttempts: 1,
-    // Khóa màn hình khi vi phạm an toàn bài thi (chuyển tab, thoát toàn màn hình 3 lần)
+    // Khóa màn hình khi vi phạm an toàn bài thi (chuyển tab, thoát toàn màn hình 3 lần hoặc mở DevTools)
     lockOnExamViolation: true, // Thi chính thức: Mặc định KHÓA sau 3 lần vi phạm
-    lockOnPracticeViolation: false, // Ôn tập đề cương: Mặc định KHÔNG KHÓA (chỉ cảnh báo vi phạm rèn luyện)
+    lockOnPracticeViolation: true, // Ôn tập đề cương: Mặc định KHÓA khi vi phạm (chống gian lận nghiêm ngặt)
 
     // Chống nộp bài sớm & Quyền xem lại bài thi chính thức
     preventEarlySubmission: true,
@@ -340,7 +341,7 @@
         if (sampledEssay.length > 0) sampledEssay = this.shuffleArray(sampledEssay);
       }
 
-      // Chuẩn hóa lại số thứ tự hiển thị tuần tự (1..N) cho học sinh dễ theo dõi
+      // Chuẩn hóa lại số thứ tự hiển thị tuần tự (1..N) và khóa num (1..3) cho TF/Essay để khớp firestore.rules
       const mcqQuestions = sampledMcq.map((q, idx) => ({
         ...q,
         displayNum: idx + 1
@@ -348,11 +349,15 @@
 
       const tfQuestions = sampledTf.map((tf, idx) => ({
         ...tf,
+        sourceNum: tf.num,
+        num: idx + 1,
         displayNum: idx + 1
       }));
 
       const essayQuestions = sampledEssay.map((es, idx) => ({
         ...es,
+        sourceNum: es.num,
+        num: idx + 1,
         displayNum: idx + 1
       }));
 
@@ -1512,7 +1517,7 @@
           `"${new Date(s.submittedAt || Date.now()).toLocaleString('vi-VN')}"`,
           `"${timingStatus}"`,
           timing.known ? timing.lateSeconds : '',
-          ...(hasPractice ? [s.mode === 'practice' ? (s.maxScore ?? (Number(s.grade) === 10 ? 7.75 : 7)) : 10] : [])
+          ...(hasPractice ? [s.mode === 'practice' ? this.resolvePracticeMaxScore(s) : 10] : [])
         ];
       });
 
@@ -1686,6 +1691,13 @@
       }
     }
 
+    resolvePracticeMaxScore(sub) {
+      if (sub && Number.isFinite(Number(sub.maxScore))) return Number(sub.maxScore);
+      const val = Number(sub?.finalScore ?? sub?.score ?? 0);
+      if ((sub?.submittedAt && String(sub.submittedAt) >= '2026-12-05') || val > 7.75) return 10;
+      return Number(sub?.grade) === 10 ? 7.75 : 7;
+    }
+
     async syncRowToGoogleDrive(subDoc) {
       const cfg = this.getConfig();
       const url = (cfg.googleDriveWebhookUrl || '').trim();
@@ -1693,23 +1705,39 @@
 
       try {
         const isPractice = subDoc.mode === 'practice';
+        const durationSec = Number.isFinite(Number(subDoc.durationSeconds)) ? Math.max(0, Math.round(Number(subDoc.durationSeconds))) : 0;
+        const durationText = subDoc.durationFormatted
+          || (durationSec > 0 ? `${Math.floor(durationSec / 60)} phút ${String(durationSec % 60).padStart(2, '0')} giây` : (isPractice ? '0 phút 00 giây' : '45 phút'));
+        const startedAt = Number.isFinite(Number(subDoc.startedAtMs))
+          ? new Date(Number(subDoc.startedAtMs)).toISOString()
+          : (subDoc.startedAt || '');
+        const attemptNum = Math.max(1, Number(subDoc.attemptNumber) || 1);
         const formattedSub = {
+          id: subDoc.id || '',
           studentId: subDoc.studentId || subDoc.studentCode || '',
           fullName: subDoc.fullName || 'Học sinh',
           grade: subDoc.grade || '',
           studentClass: subDoc.studentClass || '',
-          examCode: subDoc.examCode || (isPractice ? `ÔN TẬP — LẦN ${subDoc.attemptNumber || 1}` : '101'),
+          examCode: subDoc.examCode || (isPractice ? `ÔN TẬP — LẦN ${attemptNum}` : '101'),
           mcqPoints: subDoc.mcqPoints !== undefined ? subDoc.mcqPoints : (subDoc.score || 0),
           tfPoints: subDoc.tfPoints || 0,
           essayTotal: subDoc.essayTotal || 0,
           finalScore: subDoc.finalScore !== undefined ? subDoc.finalScore : (subDoc.score || 0),
+          maxScore: isPractice ? this.resolvePracticeMaxScore(subDoc) : (Number.isFinite(Number(subDoc.maxScore)) ? Number(subDoc.maxScore) : 10),
+          correctCount: subDoc.correctCount !== undefined ? subDoc.correctCount : '',
+          totalQuestions: subDoc.totalQuestions !== undefined ? subDoc.totalQuestions : '',
           scoreConfirmed: subDoc.scoreConfirmed ? 'Đã xác nhận' : 'Chưa xác nhận',
           scoreConfirmedAt: subDoc.scoreConfirmedAt || '',
-          attemptNumber: subDoc.attemptNumber || 1,
+          attemptNumber: attemptNum,
+          totalAttempts: Math.max(attemptNum, Number(subDoc.totalAttempts) || attemptNum),
           deviceChanges: subDoc.deviceChanges || 0,
           violations: subDoc.violations || 0,
-          durationFormatted: subDoc.durationFormatted || (isPractice ? '30 phút' : '45 phút'),
+          startedAt,
+          durationSeconds: durationSec,
+          durationFormatted: durationText,
           submittedAt: subDoc.submittedAt || new Date().toISOString(),
+          examPeriod: subDoc.examPeriod || cfg.examPeriod || 'final',
+          instantFeedback: subDoc.instantFeedback !== undefined ? Boolean(subDoc.instantFeedback) : (cfg.practiceInstantFeedback !== false),
           lateNote: subDoc.overtimeSeconds ? `Nộp muộn +${subDoc.overtimeSeconds}s` : 'Đúng hạn',
           mode: subDoc.mode || 'exam'
         };
@@ -1764,7 +1792,8 @@
       };
       if (doc.answers) row.answers = JSON.parse(JSON.stringify(doc.answers));
       if (doc.practiceSet) row.practiceSet = JSON.parse(JSON.stringify(doc.practiceSet));
-      if (Number.isFinite(doc.maxScore)) row.maxScore = doc.maxScore;
+      // Giữ tương thích ngược với Firestore rules bản cũ (chỉ cho phép [7, 7.75]); thang 10 không cần gửi field maxScore.
+      if (doc.maxScore === 7 || doc.maxScore === 7.75) row.maxScore = doc.maxScore;
       if (doc.sessionId) row.sessionId = text(doc.sessionId, 200);
       if (Number.isFinite(doc.startedAtMs)) row.startedAtMs = doc.startedAtMs;
       return row;
@@ -1920,22 +1949,38 @@
       const all = this.getSubmissions();
       const examSubs = all.filter(s => s.mode === 'exam');
       const practiceSubs = this.getPracticeSubmissions().map(p => {
-        let attempts = Number(p.attemptNumber) || Number(p.totalAttempts) || 1;
-        if (attempts > 20) attempts = 1;
+        const attempts = Math.max(1, Number(p.attemptNumber) || Number(p.totalAttempts) || 1);
+        const totalAttempts = Math.max(attempts, Number(p.totalAttempts) || attempts);
         const rawMcq = p.mcqPoints !== undefined ? Number(p.mcqPoints) : 0;
+        const tfPts = Number(p.tfPoints || 0);
         const rawScore = p.finalScore !== undefined ? Number(p.finalScore) : Number(p.score || 0);
-        let mcq = rawMcq > 0 ? rawMcq : rawScore;
+        let mcq = rawMcq > 0 ? rawMcq : Math.max(0, Number((rawScore - tfPts).toFixed(2)));
         if (mcq === 0 && Number(p.correctCount) > 0) {
           const tot = Number(p.totalQuestions) || (Number(p.grade) === 10 ? 19 : 28);
-          mcq = Math.round((Number(p.correctCount) / tot) * 10 * 10) / 10;
+          mcq = Math.round((Number(p.correctCount) / tot) * 7 * 100) / 100;
         }
+        const finalScore = rawScore > 0 ? rawScore : Number((mcq + tfPts).toFixed(2));
+        const durationSec = Number.isFinite(Number(p.durationSeconds)) ? Math.max(0, Math.round(Number(p.durationSeconds))) : 0;
+        const durationText = p.durationFormatted
+          || (durationSec > 0 ? `${Math.floor(durationSec / 60)} phút ${String(durationSec % 60).padStart(2, '0')} giây` : '0 phút 00 giây');
+        const startedAt = Number.isFinite(Number(p.startedAtMs))
+          ? new Date(Number(p.startedAtMs)).toISOString()
+          : (p.startedAt || '');
         return {
           ...p,
+          id: p.id || '',
           attemptNumber: attempts,
-          totalAttempts: attempts,
+          totalAttempts,
           mcqPoints: mcq,
-          finalScore: mcq,
-          score: mcq
+          tfPoints: tfPts,
+          finalScore,
+          score: finalScore,
+          maxScore: this.resolvePracticeMaxScore(p),
+          startedAt,
+          durationSeconds: durationSec,
+          durationFormatted: durationText,
+          examPeriod: p.examPeriod || cfg.examPeriod || 'final',
+          instantFeedback: p.instantFeedback !== undefined ? Boolean(p.instantFeedback) : (cfg.practiceInstantFeedback !== false)
         };
       });
 

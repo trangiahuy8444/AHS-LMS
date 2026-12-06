@@ -99,7 +99,7 @@ export function createCaptureActions(s) {
         ctx.font = 'black 84px sans-serif';
         ctx.fillStyle = '#dc2626';
         if (mode === 'practice') {
-          const maxSc = scoreResult?.maxScore !== undefined ? scoreResult.maxScore : (grade === 10 ? 7.75 : 7);
+          const maxSc = scoreResult?.maxScore !== undefined ? scoreResult.maxScore : 10;
           ctx.fillText(`${scoreResult?.score ?? 0} / ${maxSc}`, 930, 335);
         } else {
           ctx.font = 'bold 54px sans-serif';

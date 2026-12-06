@@ -89,14 +89,15 @@ export function useAdminController() {
   const [configSavedNotice, setConfigSavedNotice] = useState('');
 
   // Thời gian làm bài & Xáo trộn đề & Khóa vi phạm
-  const [examPeriod, setExamPeriod] = useState(config.examPeriod || 'midterm'); // 'midterm' (Giữa HK1) | 'final' (Cuối HK1)
+  const [examPeriod, setExamPeriod] = useState(config.examPeriod || 'final'); // 'midterm' (Giữa HK1) | 'final' (Cuối HK1)
   const [examDurationMinutes, setExamDurationMinutes] = useState(config.examDurationMinutes || 45);
   const [practiceDurationMinutes, setPracticeDurationMinutes] = useState(config.practiceDurationMinutes || 0);
   const [shuffleQuestions, setShuffleQuestions] = useState(config.shuffleQuestions !== false);
   const [shuffleOptions, setShuffleOptions] = useState(config.shuffleOptions !== false);
   const [requireAllQuestionsAnswered, setRequireAllQuestionsAnswered] = useState(config.requireAllQuestionsAnswered || false);
   const [lockOnExamViolation, setLockOnExamViolation] = useState(config.lockOnExamViolation !== false);
-  const [lockOnPracticeViolation, setLockOnPracticeViolation] = useState(Boolean(config.lockOnPracticeViolation));
+  const [lockOnPracticeViolation, setLockOnPracticeViolation] = useState(config.lockOnPracticeViolation !== false);
+  const [practiceInstantFeedback, setPracticeInstantFeedback] = useState(config.practiceInstantFeedback !== false);
   const [preventEarlySubmission, setPreventEarlySubmission] = useState(config.preventEarlySubmission !== false);
   const [minExamMinutes, setMinExamMinutes] = useState(config.minExamMinutes !== undefined ? config.minExamMinutes : 15);
   const [allowStudentReviewOfficialExam, setAllowStudentReviewOfficialExam] = useState(Boolean(config.allowStudentReviewOfficialExam));
@@ -298,6 +299,8 @@ export function useAdminController() {
     setLockOnExamViolation,
     lockOnPracticeViolation,
     setLockOnPracticeViolation,
+    practiceInstantFeedback,
+    setPracticeInstantFeedback,
     preventEarlySubmission,
     setPreventEarlySubmission,
     minExamMinutes,

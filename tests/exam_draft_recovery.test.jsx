@@ -125,9 +125,9 @@ it('hết giờ ôn tập dùng bài làm, phiên và tổng vi phạm mới nh�
   const timeout = window.AsianSchoolTimer.start.mock.calls[0][0].onTimeout;
   act(() => timeout());
   expect(window.AsianSchoolStorage.saveSubmission).toHaveBeenCalledWith(expect.objectContaining({
-    answers: latestAnswers, score: 0.5, violations: 4, sessionId
+    answers: latestAnswers, score: 10, mcqPoints: 0.5, violations: 4, sessionId
   }));
-  expect(hook.result.current.scoreResult.score).toBe(0.5);
+  expect(hook.result.current.scoreResult.score).toBe(10);
   expect(hook.result.current.examState).toBe('submitted');
   expect(window.AsianSchoolCloud.submitExam).not.toHaveBeenCalled();
 });

@@ -37,7 +37,7 @@ const antiCheat = require('../src/core/anti-cheat.js');
 
 test('Kiểm tra dữ liệu Khối 8 chuẩn hoá (Đề cương TN + Tự luận + Đề thi + Model Answer)', (t) => {
   assert.strictEqual(g8.grade, 8);
-  assert.strictEqual(g8.practiceQuestions.length, 35, 'Đề cương Khối 8 phải có đúng 35 câu trắc nghiệm');
+  assert.strictEqual(g8.practiceQuestions.length, 40, 'Đề cương Khối 8 phải có đúng 40 câu trắc nghiệm');
   assert.strictEqual(g8.practiceEssayQuestions.length, 3, 'Đề cương Khối 8 phải có đúng 3 câu tự luận');
   
   // Kiểm tra modelAnswer có trong tất cả các câu tự luận đề cương
@@ -66,7 +66,7 @@ test('Kiểm tra dữ liệu Khối 8 chuẩn hoá (Đề cương TN + Tự lu�
 
 test('Kiểm tra dữ liệu Khối 9 chuẩn hoá (Đề cương TN + Tự luận + Đề thi + Model Answer)', (t) => {
   assert.strictEqual(g9.grade, 9);
-  assert.strictEqual(g9.practiceQuestions.length, 35, 'Đề cương Khối 9 phải có đúng 35 câu trắc nghiệm');
+  assert.strictEqual(g9.practiceQuestions.length, 40, 'Đề cương Khối 9 phải có đúng 40 câu trắc nghiệm');
   assert.strictEqual(g9.practiceEssayQuestions.length, 3, 'Đề cương Khối 9 phải có đúng 3 câu tự luận');
   
   g9.practiceEssayQuestions.forEach(q => {
@@ -93,9 +93,9 @@ test('Kiểm tra dữ liệu Khối 9 chuẩn hoá (Đề cương TN + Tự lu�
 
 test('Kiểm tra dữ liệu Khối 10 chuẩn hoá (Đề cương TN + Đúng/Sai 6 câu + Tự luận + Đề thi + Model Answer)', (t) => {
   assert.strictEqual(g10.grade, 10);
-  assert.strictEqual(g10.practiceQuestions.length, 25, 'Đề cương Khối 10 phải có đúng 25 câu ngân hàng trắc nghiệm');
+  assert.strictEqual(g10.practiceQuestions.length, 50, 'Đề cương Khối 10 phải có đúng 50 câu ngân hàng trắc nghiệm');
   assert.strictEqual(g10.practiceTfQuestions.length, 6, 'Đề cương Khối 10 phải có đúng 6 câu Đúng/Sai');
-  assert.strictEqual(g10.practiceEssayQuestions.length, 3, 'Đề cương Khối 10 phải có đúng 3 câu Tự luận');
+  assert.strictEqual(g10.practiceEssayQuestions.length, 9, 'Đề cương Khối 10 phải có đúng 9 câu Tự luận');
 
   g10.practiceEssayQuestions.forEach(q => {
     assert.ok(q.modelAnswer && q.modelAnswer.length > 20, `Câu tự luận ${q.num} Khối 10 phải có gợi ý đáp án/rubric`);
@@ -726,7 +726,9 @@ test('Kiểm tra Thích Ứng Đa Thiết Bị & Widget Thời Gian Trực Tiế
 test('Kiểm tra Bật/Tắt Khóa Vi Phạm & Lưu Unique Mã LMS & Đặt Tên Bản In Theo Lớp', (t) => {
   const cfg = storage.getConfig();
   assert.strictEqual(cfg.lockOnExamViolation, true, 'Thi chính thức mặc định khóa vi phạm');
-  assert.strictEqual(cfg.lockOnPracticeViolation, false, 'Ôn tập đề cương mặc định KHÔNG khóa vi phạm');
+  assert.strictEqual(cfg.lockOnPracticeViolation, true, 'Ôn tập đề cương mặc định BẬT khóa vi phạm (chống gian lận nghiêm ngặt)');
+  assert.strictEqual(cfg.practiceInstantFeedback, true, 'Ôn tập đề cương mặc định BẬT hiện đáp án ngay');
+  assert.strictEqual(cfg.examPeriod, 'final', 'Đợt thi mặc định là Cuối HK1 (final)');
 
   // Kiểm tra lưu duy nhất mã LMS trong ôn tập
   const testSub1 = {

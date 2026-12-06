@@ -87,11 +87,17 @@ export function createPracticeSubmitActions(s) {
     tfPoints = Math.round(tfPoints * 100) / 100;
 
     // Ôn tập: tự luận không tính điểm (máy không chấm tự luận).
-    // Thang điểm ôn tập là điểm phần trắc nghiệm/khách quan:
-    // - Khối 8, 9: 28 câu MCQ (tối đa 7.0 điểm). Thang điểm là 7.
-    // - Khối 10: 19 câu MCQ (4.75đ) + 3 câu Đúng/Sai (3.0đ) = tối đa 7.75 điểm. Thang điểm là 7.75.
-    const maxScore = grade === 10 ? 7.75 : 7.0;
-    const finalScore = grade === 10 ? Math.round((mcqPoints + tfPoints) * 100) / 100 : mcqPoints;
+    // Quy đổi điểm phần trắc nghiệm/khách quan sang THANG ĐIỂM 10 để phục vụ lấy cột KTTX:
+    // - Khối 8, 9: điểm gốc = correctMcq * 0.25 / (totalMcq * 0.25) -> quy đổi * 10
+    // - Khối 10: điểm gốc = (mcqPoints + tfPoints) / (totalMcq * 0.25 + tfCount * 1.0) -> quy đổi * 10
+    const rawObjectiveMax = grade === 10
+      ? (totalMcq * 0.25 + practiceTfQuestions.length * 1.0)
+      : (totalMcq * 0.25);
+    const rawObjectiveScore = grade === 10 ? (mcqPoints + tfPoints) : mcqPoints;
+    const maxScore = 10;
+    const finalScore = rawObjectiveMax > 0
+      ? Math.round((rawObjectiveScore / rawObjectiveMax) * 10 * 100) / 100
+      : 0;
 
     const durationSec = Number.isFinite(s.elapsedSeconds) ? Math.max(0, Math.floor(s.elapsedSeconds)) : (examStartTime ? Math.max(0, Math.round((Date.now() - examStartTime) / 1000)) : 0);
     const mins = Math.floor(durationSec / 60);

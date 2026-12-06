@@ -121,7 +121,7 @@ export function generateSubmissionReviewHtml(sub, options = {}) {
 
   const rawFeedback = options.tempFeedback !== undefined ? options.tempFeedback : (sub?.teacherFeedback || '');
   const feedback = sanitizeStudentFeedback(rawFeedback);
-  const maxMcqScore = sub?.maxScore ?? (subGrade === 10 ? 7.75 : 7);
+  const maxMcqScore = sub?.maxScore ?? 10;
 
   // Danh sách câu hỏi Trắc nghiệm
   const gradePracticeObj = typeof window !== 'undefined' ? window['EXAM_DATA_G' + subGrade] : null;

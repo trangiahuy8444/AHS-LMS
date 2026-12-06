@@ -258,7 +258,7 @@ export default function LiveSessionList({ query = '', classFilter = 'all', statu
                         </span>
                         {isSubmitted && (
                           <span className="text-emerald-700 font-black text-xs">
-                            Điểm: {session.score !== undefined ? session.score : (session.mcqPoints ?? '—')} / {session.maxScore || (parseInt(session.grade, 10) === 10 ? 7.75 : 7)}đ
+                            Điểm: {session.score !== undefined ? session.score : (session.mcqPoints ?? '—')} / {session.maxScore ?? 10}đ
                           </span>
                         )}
                       </div>
@@ -295,7 +295,7 @@ export default function LiveSessionList({ query = '', classFilter = 'all', statu
                               <div className="space-y-1 max-h-24 overflow-y-auto pr-0.5">
                                 {userPracticeSubs.slice(0, 4).map((p, idx) => {
                                   const pScore = p.finalScore !== undefined ? p.finalScore : (p.score !== undefined ? p.score : 0);
-                                  const pMax = p.maxScore !== undefined ? p.maxScore : (g === 10 ? 7.75 : 7);
+                                  const pMax = p.maxScore !== undefined ? p.maxScore : 10;
                                   const pViolations = p.violations || 0;
                                   return (
                                     <div key={p.id || idx} className="flex items-center justify-between text-[11px] bg-slate-50 px-2 py-1 rounded-lg border border-slate-200/60">

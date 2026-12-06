@@ -259,9 +259,9 @@ export function createStartActions(s) {
     setSessionId(sid);
     setActiveQuestionIdx(restoredQuestionIdx);
 
-    // Xác định cấu hình khóa màn hình vi phạm
+    // Xác định cấu hình khóa màn hình vi phạm (mặc định BẬT cho cả Ôn tập và Thi chính thức)
     const shouldLock = mode === 'practice'
-      ? Boolean(config && config.lockOnPracticeViolation)
+      ? (config?.lockOnPracticeViolation !== false)
       : (config?.lockOnExamViolation !== false);
 
     // Nếu là ôn tập mà chế độ mặc định không khóa vi phạm: dọn dẹp khóa cũ trên máy nếu có
@@ -287,9 +287,46 @@ export function createStartActions(s) {
     const code = serverStart ? serverStart.examCode : window.AsianSchoolStorage.determineExamCode(grade, studentClass);
     setAssignedCode(code);
 
+    // Helper dùng chung để khóa phiên thi/ôn tập và báo giám thị
+    const lockSessionNow = (reasonCode, countForLive) => {
+      if (mode === 'practice') savePracticeLock(grade, studentId, countForLive);
+      if (mode === 'exam' && window.AsianSchoolCloud && window.AsianSchoolCloud.reportViolation) {
+        window.AsianSchoolCloud.reportViolation({ grade, studentClass, studentId, lock: true });
+      }
+      if (window.AsianSchoolAntiCheat && window.AsianSchoolAntiCheat.setLocked) {
+        window.AsianSchoolAntiCheat.setLocked(true);
+      }
+      if (isSessionLockedRef) isSessionLockedRef.current = true;
+      setShowWarningModal(false);
+      setIsSessionLocked(true);
+      setIsProctorUnlocked(false);
+      setLockReason(reasonCode);
+      window.AsianSchoolStorage.updateLiveSession({
+        sessionId: sid,
+        fullName,
+        studentClass,
+        studentId,
+        grade,
+        mode,
+        examCode: code || (mode === 'practice' ? 'DE_CUONG' : '101'),
+        violations: countForLive,
+        status: 'locked',
+        isLocked: true,
+        lockReason: reasonCode,
+        penaltyPoints: 0
+      });
+    };
+
     // Bật chống gian lận
     window.AsianSchoolAntiCheat.start({
       mode,
+      onDevtoolsDetected: (v) => {
+        if (isSessionLockedRef?.current) return;
+        setViolations(v.count);
+        totalViolations += 1;
+        setTotalViolations(totalViolations);
+        lockSessionNow(v.lockReason || 'devtools_detected', totalViolations);
+      },
       onViolation: (v) => {
         // NẾU BÀI ĐANG BỊ KHÓA: Tuyệt đối không ghi nhận thêm vi phạm khi đang ở màn hình khóa
         if (isSessionLockedRef?.current || (window.AsianSchoolAntiCheat && window.AsianSchoolAntiCheat.isLocked)) return;
@@ -298,35 +335,10 @@ export function createStartActions(s) {
         totalViolations += 1;
         setTotalViolations(totalViolations);
 
-        if (v.count >= 3 && shouldLock) {
-          if (mode === 'practice') savePracticeLock(grade, studentId, totalViolations);
-          if (mode === 'exam' && window.AsianSchoolCloud && window.AsianSchoolCloud.reportViolation) {
-            window.AsianSchoolCloud.reportViolation({ grade, studentClass, studentId, lock: true });
-          }
-          // Khóa AntiCheat lại để không bắn thêm vi phạm khi đang ở màn hình khóa
-          if (window.AsianSchoolAntiCheat && window.AsianSchoolAntiCheat.setLocked) {
-            window.AsianSchoolAntiCheat.setLocked(true);
-          }
-          if (isSessionLockedRef) isSessionLockedRef.current = true;
-          // Cảnh báo lần 1–2 không còn ý nghĩa khi đã khóa (tránh hiện lại sau khi mở khóa)
-          setShowWarningModal(false);
-          setIsSessionLocked(true);
-          setIsProctorUnlocked(false);
-          setLockReason('violation_3_times');
-          window.AsianSchoolStorage.updateLiveSession({
-            sessionId: sid,
-            fullName,
-            studentClass,
-            studentId,
-            grade,
-            mode,
-            examCode: code || (mode === 'practice' ? 'DE_CUONG' : '101'),
-            violations: totalViolations,
-            status: 'locked',
-            isLocked: true,
-            lockReason: 'violation_3_times',
-            penaltyPoints: 0
-          });
+        if (v.immediateLock) {
+          lockSessionNow(v.lockReason || 'devtools_detected', totalViolations);
+        } else if (v.count >= 3 && shouldLock) {
+          lockSessionNow('violation_3_times', totalViolations);
         } else {
           if (mode === 'exam' && window.AsianSchoolCloud && window.AsianSchoolCloud.reportViolation) {
             window.AsianSchoolCloud.reportViolation({ grade, studentClass, studentId, lock: false });

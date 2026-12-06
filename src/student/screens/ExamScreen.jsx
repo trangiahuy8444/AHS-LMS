@@ -31,7 +31,7 @@ export default function ExamScreen() {
     };
   }, []);
 
-  if (!(examState === 'in_progress')) return null;
+  if (examState !== 'in_progress' || isSessionLocked) return null;
 
   const targeted = mode === 'practice' && practiceSet?.targeted;
   return (

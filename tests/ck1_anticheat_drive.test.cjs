@@ -1,0 +1,217 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const g8 = require('../data/questions_grade8.js');
+const g9 = require('../data/questions_grade9.js');
+const g10 = require('../data/questions_grade10.js');
+const storage = require('../src/core/storage-service.js');
+
+test('generatePracticeSet chuẩn hóa num 1..3 cho Tự luận & Đúng/Sai để khớp firestore.rules', () => {
+  const s8 = storage.generatePracticeSet(8, g8, { shuffleQuestions: true, shuffleOptions: true });
+  assert.strictEqual(s8.mcqQuestions.length, 28);
+  assert.strictEqual(s8.essayQuestions.length, 3);
+  assert.deepStrictEqual(s8.essayQuestions.map(e => e.num), [1, 2, 3]);
+  s8.essayQuestions.forEach(e => assert.ok(Number.isInteger(e.sourceNum) && e.sourceNum >= 1 && e.sourceNum <= 3));
+
+  const s9 = storage.generatePracticeSet(9, g9, { shuffleQuestions: true, shuffleOptions: true });
+  assert.strictEqual(s9.mcqQuestions.length, 28);
+  assert.strictEqual(s9.essayQuestions.length, 3);
+  assert.deepStrictEqual(s9.essayQuestions.map(e => e.num), [1, 2, 3]);
+
+  const s10 = storage.generatePracticeSet(10, g10, { shuffleQuestions: true, shuffleOptions: true });
+  assert.strictEqual(s10.mcqQuestions.length, 19);
+  assert.strictEqual(s10.tfQuestions.length, 3);
+  assert.strictEqual(s10.essayQuestions.length, 3);
+  assert.deepStrictEqual(s10.tfQuestions.map(tf => tf.num), [1, 2, 3]);
+  assert.deepStrictEqual(s10.essayQuestions.map(es => es.num), [1, 2, 3]);
+  s10.tfQuestions.forEach(tf => assert.ok(typeof tf.context === 'string' && tf.context.length > 5));
+});
+
+test('AntiCheat Bài 19: Khóa ngay khi mở DevTools (F12, Ctrl+Shift+K, Cmd+Option+I) & chặn clipboard/selectstart', () => {
+  const docHandlers = {};
+  const winHandlers = {};
+  const ctx = {
+    window: {
+      addEventListener: (ev, fn) => { winHandlers[ev] = fn; },
+      removeEventListener: (ev, fn) => { if (winHandlers[ev] === fn) delete winHandlers[ev]; },
+      setInterval: () => 999,
+      clearInterval: () => {}
+    },
+    document: {
+      hidden: false,
+      addEventListener: (ev, fn) => { docHandlers[ev] = fn; },
+      removeEventListener: (ev, fn) => { if (docHandlers[ev] === fn) delete docHandlers[ev]; }
+    },
+    performance: { now: () => 1000 },
+    navigator: { userAgent: 'Node.js' },
+    process,
+    clearInterval: () => {},
+    console,
+    Date
+  };
+  ctx.globalThis = ctx;
+  vm.runInNewContext(fs.readFileSync(require.resolve('../src/core/anti-cheat.js'), 'utf8'), ctx);
+  const ac = ctx.window.AsianSchoolAntiCheat;
+
+  let devtoolsPayload = null;
+  const violations = [];
+  ac.start({
+    disableDevtoolsPolling: true,
+    onViolation: (v) => violations.push(v),
+    onDevtoolsDetected: (v) => { devtoolsPayload = v; }
+  });
+
+  // 1. Chặn selectstart ngoài input, cho phép trong textarea
+  let defaultPreventedNonInput = false;
+  docHandlers.selectstart({ target: { tagName: 'P' }, preventDefault: () => { defaultPreventedNonInput = true; } });
+  assert.strictEqual(defaultPreventedNonInput, true);
+  let defaultPreventedTextarea = false;
+  docHandlers.selectstart({ target: { tagName: 'TEXTAREA' }, preventDefault: () => { defaultPreventedTextarea = true; } });
+  assert.strictEqual(defaultPreventedTextarea, false);
+
+  // 2. Chặn copy/paste/dragstart
+  let pasteBlocked = false;
+  docHandlers.paste({ type: 'paste', preventDefault: () => { pasteBlocked = true; } });
+  assert.strictEqual(pasteBlocked, true);
+  assert.strictEqual(violations.length, 1);
+
+  // 3. F12 khóa ngay DevTools
+  let f12Blocked = false;
+  winHandlers.keydown({ key: 'F12', keyCode: 123, preventDefault: () => { f12Blocked = true; } });
+  assert.strictEqual(f12Blocked, true);
+  assert.ok(devtoolsPayload, 'Phải gọi onDevtoolsDetected khi nhấn F12');
+  assert.strictEqual(devtoolsPayload.lockReason, 'devtools_detected');
+  assert.strictEqual(devtoolsPayload.immediateLock, true);
+  assert.strictEqual(ac.isLocked, true);
+
+  // 4. Khi đã locked thì không bắn thêm vi phạm
+  const prevViolations = violations.length;
+  docHandlers.copy({ type: 'copy', preventDefault: () => {} });
+  assert.strictEqual(violations.length, prevViolations);
+
+  ac.stop();
+  assert.strictEqual(Object.keys(docHandlers).length, 0);
+  assert.strictEqual(Object.keys(winHandlers).length, 0);
+});
+
+test('syncRowToGoogleDrive & syncAllToGoogleDrive giữ nguyên số lượt > 20, tfPoints và durationSeconds', async () => {
+  let capturedPayloads = [];
+  const origPost = storage.postToWebhook;
+  storage.saveConfig({
+    googleDriveWebhookUrl: 'https://script.google.com/macros/s/demo/exec',
+    googleDriveWebhookToken: 'tok123',
+    examPeriod: 'final',
+    practiceInstantFeedback: true
+  });
+  storage.postToWebhook = async (_url, payload) => {
+    capturedPayloads.push(payload);
+    return { success: true, data: { file: 'ok.json' } };
+  };
+
+  try {
+    const samplePractice = {
+      id: 'prac_test_25',
+      mode: 'practice',
+      grade: 10,
+      studentId: 'HS1001',
+      studentClass: '10/14',
+      fullName: 'Nguyen Van A',
+      attemptNumber: 25,
+      totalAttempts: 25,
+      mcqPoints: 4.5,
+      tfPoints: 2.0,
+      finalScore: 6.5,
+      score: 6.5,
+      maxScore: 7.75,
+      correctCount: 18,
+      totalQuestions: 19,
+      violations: 1,
+      startedAtMs: 1700000000000,
+      durationSeconds: 742,
+      durationFormatted: '12 phút 22 giây',
+      submittedAt: '2026-12-04T02:00:00.000Z'
+    };
+
+    await storage.syncRowToGoogleDrive(samplePractice);
+    assert.strictEqual(capturedPayloads.length, 1);
+    const single = capturedPayloads[0].submission;
+    assert.strictEqual(single.id, 'prac_test_25');
+    assert.strictEqual(single.attemptNumber, 25);
+    assert.strictEqual(single.tfPoints, 2.0);
+    assert.strictEqual(single.finalScore, 6.5);
+    assert.strictEqual(single.durationSeconds, 742);
+    assert.strictEqual(single.durationFormatted, '12 phút 22 giây');
+    assert.strictEqual(single.examPeriod, 'final');
+    assert.strictEqual(single.instantFeedback, true);
+
+    storage.savePracticeSubmission(samplePractice);
+    // Tạo mock đọc lại bản ghi vừa lưu với attempt > 20
+    const origGetPractice = storage.getPracticeSubmissions;
+    storage.getPracticeSubmissions = () => [samplePractice];
+    await storage.syncAllToGoogleDrive();
+    storage.getPracticeSubmissions = origGetPractice;
+
+    const batchPayload = capturedPayloads[1];
+    assert.strictEqual(batchPayload.practiceSubmissions.length, 1);
+    const batchRow = batchPayload.practiceSubmissions[0];
+    assert.strictEqual(batchRow.attemptNumber, 25);
+    assert.strictEqual(batchRow.tfPoints, 2.0);
+    assert.strictEqual(batchRow.finalScore, 6.5);
+    assert.strictEqual(batchRow.durationSeconds, 742);
+    assert.strictEqual(batchRow.durationFormatted, '12 phút 22 giây');
+    storage.deletePracticeSubmission('prac_test_25');
+  } finally {
+    storage.postToWebhook = origPost;
+  }
+});
+
+test('toPracticeQueueRow lược bỏ maxScore: 10 để tương thích ngược Firestore rules cũ nhưng vẫn giữ thang 7 / 7.75 cũ', () => {
+  const row10 = storage.toPracticeQueueRow({
+    id: 'p_scale_10',
+    mode: 'practice',
+    grade: 8,
+    studentId: 'HS8001',
+    fullName: 'Nguyen A',
+    studentClass: '8/19',
+    score: 8.57,
+    finalScore: 8.57,
+    mcqPoints: 6.0,
+    maxScore: 10,
+    correctCount: 24,
+    totalQuestions: 28
+  });
+  assert.strictEqual(row10.finalScore, 8.57);
+  assert.strictEqual('maxScore' in row10, false, 'Thang 10 không gửi maxScore để tương thích Firestore rules hiện hành');
+
+  const row7 = storage.toPracticeQueueRow({
+    id: 'p_scale_7',
+    mode: 'practice',
+    grade: 8,
+    studentId: 'HS8002',
+    fullName: 'Nguyen B',
+    studentClass: '8/19',
+    score: 7,
+    finalScore: 7,
+    mcqPoints: 7,
+    maxScore: 7
+  });
+  assert.strictEqual(row7.maxScore, 7);
+});
+
+test('Apps Script Google Drive đồng bộ sạch giữa file gốc và DriveSyncCard.jsx', () => {
+  const gsPath = path.join(__dirname, '../../AHS-LMS/02_Bang_diem_va_Dong_bo/Dong_Bo_5_Sheets_Google_Apps_Script.js');
+  const jsxPath = path.join(__dirname, '../src/admin/config/DriveSyncCard.jsx');
+  const gs = fs.readFileSync(gsPath, 'utf8').trim();
+  const jsx = fs.readFileSync(jsxPath, 'utf8');
+
+  assert.ok(!gs.includes('pAttempts > 20'), 'Apps Script không được ép pAttempts > 20 về 1');
+  assert.ok(!gs.includes('"30 phút"'), 'Apps Script không được fallback "30 phút"');
+  assert.ok(gs.includes('Tong_Hop_On_Tap'), 'Apps Script phải có sheet Tong_Hop_On_Tap');
+  assert.ok(gs.includes('Quy_Doi_KTTX'), 'Apps Script phải có sheet Quy_Doi_KTTX');
+  assert.ok(gs.includes('MIN_VALID_PRACTICE_SECONDS = 120') && gs.includes('MAX_VALID_PRACTICE_VIOLATIONS = 2'), 'Apps Script phải lọc lượt hợp lệ >= 2 phút và <= 2 vi phạm');
+  assert.ok(gs.includes('Mã Bài Nộp') && gs.includes('Thời Lượng (giây)'), 'On_Tap_De_Cuong phải có đủ 16 cột');
+  assert.ok(jsx.includes(gs), 'DriveSyncCard.jsx phải nhúng chính xác mã Apps Script mới nhất');
+});

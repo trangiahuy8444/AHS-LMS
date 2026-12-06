@@ -19,7 +19,13 @@ export default function LockScreen() {
         ) : (
           <>
             <p className="text-sm text-slate-700 leading-relaxed">
-              {t(lockReason === 'violation_3_times' ? 'Bài làm đã khóa sau 3 lần rời giao diện hoặc thoát toàn màn hình.' : 'Giám thị đã tạm khóa bài làm.')}
+              {t(
+                lockReason === 'devtools_detected'
+                  ? 'Bài làm đã bị khóa ngay lập tức do phát hiện hành vi mở công cụ kiểm tra mã nguồn (DevTools).'
+                  : lockReason === 'violation_3_times'
+                    ? 'Bài làm đã khóa sau 3 lần rời giao diện hoặc thoát toàn màn hình.'
+                    : 'Giám thị đã tạm khóa bài làm.'
+              )}
               {' '}{t('Em hãy giữ màn hình này và báo giám thị để được mở khóa.')}
             </p>
             <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">{t('ĐANG CHỜ GIÁO VIÊN DUYỆT MỞ KHÓA')}</p>

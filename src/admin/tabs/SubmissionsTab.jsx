@@ -349,7 +349,7 @@ export default function SubmissionsTab() {
                         <span className="text-base font-black text-emerald-600">
                           {finalScore}
                         </span>
-                        <span className="text-[11px] text-slate-400"> / {sub.mode === 'practice' ? (sub.maxScore ?? (Number(sub.grade) === 10 ? 7.75 : 7)) : 10}đ</span>
+                        <span className="text-[11px] text-slate-400"> / {sub.mode === 'practice' ? (sub.maxScore ?? 10) : 10}đ</span>
                         {hasPenalty && (
                           <div className="text-[10px] text-red-600 font-extrabold">
                             ⚠️ Vi phạm {sub.violations} lần

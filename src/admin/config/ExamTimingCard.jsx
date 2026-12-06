@@ -7,6 +7,7 @@ export default function ExamTimingCard() {
     setPracticeDurationMinutes, shuffleQuestions, setShuffleQuestions, shuffleOptions,
     setShuffleOptions, requireAllQuestionsAnswered, setRequireAllQuestionsAnswered,
     lockOnExamViolation, setLockOnExamViolation, lockOnPracticeViolation, setLockOnPracticeViolation,
+    practiceInstantFeedback, setPracticeInstantFeedback,
     preventEarlySubmission, setPreventEarlySubmission, minExamMinutes, setMinExamMinutes,
     reminderDurationSeconds, setReminderDurationSeconds,
     handleSaveExamConfig } = useAdmin();
@@ -183,7 +184,7 @@ export default function ExamTimingCard() {
         <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 flex items-center justify-between">
           <div>
             <span className="text-xs font-bold text-slate-900 block">📖 Khóa Vi Phạm (Ôn Tập Đề Cương)</span>
-            <p className="text-[11px] text-slate-500 mt-0.5">Mặc định TẮT (chỉ cảnh báo nhắc nhở, không khóa màn hình để học sinh tự do rèn luyện)</p>
+            <p className="text-[11px] text-slate-500 mt-0.5">Mặc định BẬT (khóa sau 3 lần rời tab / thoát toàn màn hình hoặc khóa ngay nếu phát hiện DevTools)</p>
           </div>
           <label className="relative inline-flex items-center cursor-pointer">
             <input
@@ -193,6 +194,24 @@ export default function ExamTimingCard() {
               className="sr-only peer"
             />
             <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"></div>
+          </label>
+        </div>
+
+        {/* Hiện đáp án ngay sau khi chọn (Chế độ Ôn tập) */}
+        <div className="bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200 flex items-center justify-between sm:col-span-2">
+          <div>
+            <span className="text-xs font-bold text-emerald-950 block">⚡ Hiện Đáp Án Ngay Khi Chọn (Ôn Tập Đề Cương)</span>
+            <p className="text-[11px] text-emerald-800 mt-0.5">Khi học sinh chọn đáp án ở chế độ Ôn tập, hệ thống hiển thị ngay Đúng / Sai và khóa lựa chọn câu đó trong lượt hiện tại (không áp dụng cho Thi chính thức).</p>
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer">
+            <input
+              type="checkbox"
+              aria-label="Hiện đáp án ngay khi chọn (Ôn tập)"
+              checked={practiceInstantFeedback !== false}
+              onChange={e => setPracticeInstantFeedback(e.target.checked)}
+              className="sr-only peer"
+            />
+            <div className="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-600"></div>
           </label>
         </div>
 
