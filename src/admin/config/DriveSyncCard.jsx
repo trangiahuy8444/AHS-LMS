@@ -213,6 +213,7 @@ var SPREADSHEET_NAME = "AHS_BangDiem_2026";
 var FOLDER_NAME = "AHS-LMS-Archive";
 var MIN_VALID_PRACTICE_SECONDS = 120;
 var MAX_VALID_PRACTICE_VIOLATIONS = 2;
+var PRACTICE_FINAL_CUTOFF = "2026-12-05";
 
 var ON_TAP_HEADERS = [
   "Thời Điểm", "Mã LMS", "Họ và Tên", "Khối", "Lớp", "Lần Làm", "Điểm TN",
@@ -334,6 +335,19 @@ function formatDurationVn(seconds) {
   return mins + " phút " + (rem < 10 ? "0" : "") + rem + " giây";
 }
 
+function normalizeIsoText(val) {
+  if (val instanceof Date && !isNaN(val.getTime())) return val.toISOString();
+  return String(val || "").trim();
+}
+
+function resolvePracticePeriod(r) {
+  var modeText = String(r && r[15] ? r[15] : "");
+  var explicit = modeText ? modeText.split("|")[0].trim() : "";
+  if (explicit === "midterm" || explicit === "final") return explicit;
+  var iso = normalizeIsoText(r ? r[0] : "");
+  return iso >= PRACTICE_FINAL_CUTOFF ? "final" : "midterm";
+}
+
 function isAuthorized(data) {
   try {
     var expected = PropertiesService.getScriptProperties().getProperty("WEBHOOK_TOKEN");
@@ -421,12 +435,11 @@ function rebuildPracticeSummary(ss) {
     var studentId = String(r[1] || "").trim();
     if (!studentId) continue;
     var grade = String(r[3] || "").trim();
-    var modeText = String(r[15] || "final");
-    var period = modeText.split("|")[0].trim() || "final";
+    var period = resolvePracticePeriod(r);
     var aggKey = studentId + "|" + grade + "|" + period;
     var durSec = Math.max(0, Math.round(Number(r[12]) || 0));
     var totalScore = Number(r[14] !== "" && r[14] !== undefined ? r[14] : r[6]) || 0;
-    var submittedAt = String(r[0] || "");
+    var submittedAt = normalizeIsoText(r[0]);
     var violations = Number(r[8]) || 0;
 
     if (!map[aggKey]) {
@@ -496,8 +509,9 @@ function rebuildKttxConversionSheet(ss) {
   var sheet = getOrCreateTab(ss, "On_Tap_De_Cuong", ON_TAP_HEADERS);
   var kttxSheet = getOrCreateTab(ss, "Quy_Doi_KTTX", QUY_DOI_KTTX_HEADERS);
 
-  // Bảo toàn cột Điểm Trừ Trên Lớp (cột F) giáo viên đã nhập sẵn
+  // Bảo toàn cột Điểm Trừ Trên Lớp (cột F) giáo viên đã nhập sẵn (kể cả khi HS chưa nộp lượt nào)
   var deductionMap = {};
+  var preDeductionList = [];
   var kLastRow = kttxSheet.getLastRow();
   if (kLastRow > 1) {
     var existingKttx = kttxSheet.getRange(2, 1, kLastRow - 1, Math.min(kttxSheet.getLastColumn(), QUY_DOI_KTTX_HEADERS.length)).getValues();
@@ -507,7 +521,17 @@ function rebuildKttxConversionSheet(ss) {
       var kGrade = String(kRow[2] || "").trim();
       if (kId) {
         var dVal = Math.max(0, Math.round(Number(kRow[5]) || 0));
-        deductionMap[kId + "|" + kGrade] = dVal;
+        var dKey = kId + "|" + kGrade;
+        deductionMap[dKey] = dVal;
+        if (dVal > 0) {
+          preDeductionList.push({
+            key: dKey,
+            studentId: kId,
+            fullName: String(kRow[1] || ""),
+            grade: kRow[2] || "",
+            studentClass: String(kRow[3] || "")
+          });
+        }
       }
     }
   }
@@ -522,8 +546,7 @@ function rebuildKttxConversionSheet(ss) {
     var r = values[i];
     var studentId = String(r[1] || "").trim();
     if (!studentId) continue;
-    var periodMode = String(r[15] || "");
-    if (periodMode && periodMode.split("|")[0].trim() === "midterm") continue;
+    if (resolvePracticePeriod(r) === "midterm") continue;
 
     var grade = String(r[3] || "").trim();
     var aggKey = studentId + "|" + grade;
@@ -548,6 +571,21 @@ function rebuildKttxConversionSheet(ss) {
     var score10 = Number(r[14] !== "" && r[14] !== undefined ? r[14] : r[6]) || 0;
     if (durSec >= MIN_VALID_PRACTICE_SECONDS && violations <= MAX_VALID_PRACTICE_VIOLATIONS) {
       st.validScores.push(score10);
+    }
+  }
+
+  for (var pIdx = 0; pIdx < preDeductionList.length; pIdx++) {
+    var pd = preDeductionList[pIdx];
+    if (!studentMap[pd.key]) {
+      studentKeys.push(pd.key);
+      studentMap[pd.key] = {
+        studentId: pd.studentId,
+        fullName: pd.fullName,
+        grade: pd.grade,
+        studentClass: pd.studentClass,
+        totalSubmitted: 0,
+        validScores: []
+      };
     }
   }
 

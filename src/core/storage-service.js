@@ -644,10 +644,12 @@
             item = { ...item, attemptNumber: 1, totalAttempts: 1 };
             changed = true;
           }
-          // Chuẩn hóa điểm trắc nghiệm nếu = 0 nhưng có số câu đúng
+          // Chuẩn hóa điểm trắc nghiệm nếu thiếu hoặc = 0 khi có số câu đúng / không có điểm Đúng-Sai
           const scoreVal = Number(item.finalScore !== undefined ? item.finalScore : item.score);
           const mcqVal = Number(item.mcqPoints);
-          if ((isNaN(mcqVal) || mcqVal === 0) && (scoreVal > 0 || Number(item.correctCount) > 0)) {
+          const tfVal = Number(item.tfPoints || 0);
+          const hasExplicitMcq = item.mcqPoints !== undefined && item.mcqPoints !== null && !isNaN(mcqVal);
+          if ((!hasExplicitMcq || (mcqVal === 0 && (Number(item.correctCount) > 0 || (scoreVal > 0 && tfVal === 0)))) && (scoreVal > 0 || Number(item.correctCount) > 0)) {
             const tot = Number(item.totalQuestions) || (Number(item.grade) === 10 ? 19 : 28);
             const recovered = scoreVal > 0 ? scoreVal : Math.round((Number(item.correctCount) / tot) * 10 * 10) / 10;
             item = { ...item, mcqPoints: recovered, score: Math.max(scoreVal, recovered), finalScore: Math.max(scoreVal, recovered) };
@@ -681,9 +683,9 @@
       );
 
       // Tính điểm trắc nghiệm chuẩn xác
-      const rawMcq = subDoc.mcqPoints !== undefined ? Number(subDoc.mcqPoints) : 0;
+      const rawMcq = subDoc.mcqPoints !== undefined && subDoc.mcqPoints !== null ? Number(subDoc.mcqPoints) : 0;
       const rawScore = subDoc.finalScore !== undefined ? Number(subDoc.finalScore) : Number(subDoc.score || 0);
-      let calculatedMcq = rawMcq > 0 ? rawMcq : rawScore;
+      let calculatedMcq = (subDoc.mcqPoints !== undefined && subDoc.mcqPoints !== null) ? rawMcq : rawScore;
       if (calculatedMcq === 0 && Number(subDoc.correctCount) > 0) {
         const tot = Number(subDoc.totalQuestions) || (sGrade === 10 ? 19 : 28);
         calculatedMcq = Math.round((Number(subDoc.correctCount) / tot) * 10 * 10) / 10;
@@ -1897,9 +1899,9 @@
       const normName = (v) => N.normalizeStudentName(v);
       const num = (v) => (typeof v === 'number' && isFinite(v) ? v : 0);
       const text = (v, n) => String(v === undefined || v === null ? '' : v).slice(0, n);
-      const rawMcq = doc.mcqPoints !== undefined ? Number(doc.mcqPoints) : 0;
+      const rawMcq = doc.mcqPoints !== undefined && doc.mcqPoints !== null ? Number(doc.mcqPoints) : 0;
       const rawScore = doc.finalScore !== undefined ? Number(doc.finalScore) : Number(doc.score || 0);
-      let calculatedMcq = rawMcq > 0 ? rawMcq : rawScore;
+      let calculatedMcq = (doc.mcqPoints !== undefined && doc.mcqPoints !== null) ? rawMcq : rawScore;
       if (calculatedMcq === 0 && Number(doc.correctCount) > 0) {
         const tot = Number(doc.totalQuestions) || (Number(doc.grade) === 10 ? 19 : 28);
         calculatedMcq = Math.round((Number(doc.correctCount) / tot) * 10 * 10) / 10;

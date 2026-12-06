@@ -121,6 +121,8 @@ export function createPracticeSubmitActions(s) {
       submittedAt: new Date().toISOString()
     };
 
+    const startedAtMs = examStartTime instanceof Date ? examStartTime.getTime() : Number(examStartTime);
+
     // Lưu vào phiên tạm theo Mã LMS (không lưu vĩnh viễn vào CSDL)
     let savedPracticeDoc;
     try {
@@ -143,7 +145,7 @@ export function createPracticeSubmitActions(s) {
       durationFormatted,
       answers: JSON.parse(JSON.stringify(practiceAnswers)),
       practiceSet: JSON.parse(JSON.stringify({ mcqQuestions: practiceQuestions, tfQuestions: practiceTfQuestions, essayQuestions: practiceEssayQuestions })),
-      ...(Number.isFinite(examStartTime) ? { startedAtMs: examStartTime } : {})
+      ...(Number.isFinite(startedAtMs) && startedAtMs > 0 ? { startedAtMs } : {})
       });
     } catch (error) {
       showDialog('Chưa lưu được bài ôn tập', 'Giữ nguyên trang và bản nháp. Chưa xác nhận nộp bài vì không lưu được bản sao trên máy: ' + error.message, 'error');
