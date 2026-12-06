@@ -717,19 +717,47 @@
     }
 
     deletePracticeSubmission(subId) {
+      const targetIds = new Set((Array.isArray(subId) ? subId : [subId]).filter(Boolean));
       const list = this.getPracticeSubmissions();
-      const filtered = list.filter(s => s.id !== subId);
+      const filtered = list.filter(s => !targetIds.has(s.id) && !targetIds.has(s._queueId));
       this.safeSetLocal(PRACTICE_SUBMISSIONS_KEY, JSON.stringify(filtered));
       this.notify(this.practiceSubmissionListeners, filtered);
+
+      const attempts = this.getPracticeAttempts();
+      const filteredAttempts = attempts.filter(s => !targetIds.has(s.id) && !targetIds.has(s._queueId));
+      if (filteredAttempts.length !== attempts.length) {
+        this.safeSetLocal(PRACTICE_ATTEMPTS_KEY, JSON.stringify(filteredAttempts));
+        this.notify(this.practiceAttemptListeners, filteredAttempts);
+      }
       return { success: true, count: filtered.length };
     }
 
-    clearPracticeSubmissionsByClass(studentClass) {
+    clearPracticeSubmissionsByClass(studentClass, period = null) {
+      const matchesPeriod = (row, p) => {
+        if (!p) return true;
+        const rowPeriod = row?.examPeriod === 'final'
+          ? 'final'
+          : (row?.examPeriod === 'midterm'
+              ? 'midterm'
+              : (String(row?.submittedAt || '') >= '2026-12-05' ? 'final' : 'midterm'));
+        return rowPeriod === p;
+      };
+      const shouldDrop = row => row.studentClass === studentClass && matchesPeriod(row, period);
+
       const list = this.getPracticeSubmissions();
-      const filtered = list.filter(s => s.studentClass !== studentClass);
+      const filtered = list.filter(s => !shouldDrop(s));
       this.safeSetLocal(PRACTICE_SUBMISSIONS_KEY, JSON.stringify(filtered));
       this.notify(this.practiceSubmissionListeners, filtered);
-      this.logAudit('Xóa bảng điểm ôn tập lớp', `Đã xóa kết quả ôn tập của Lớp ${studentClass}`);
+
+      const attempts = this.getPracticeAttempts();
+      const filteredAttempts = attempts.filter(s => !shouldDrop(s));
+      if (filteredAttempts.length !== attempts.length) {
+        this.safeSetLocal(PRACTICE_ATTEMPTS_KEY, JSON.stringify(filteredAttempts));
+        this.notify(this.practiceAttemptListeners, filteredAttempts);
+      }
+
+      const periodLabel = period === 'final' ? ' Cuối HK1' : (period === 'midterm' ? ' Giữa HK1' : '');
+      this.logAudit('Xóa bảng điểm ôn tập lớp', `Đã xóa kết quả ôn tập${periodLabel} của Lớp ${studentClass}`);
       return { success: true, count: filtered.length };
     }
 

@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useMemo } from 'react';
 import { useAdmin } from '../AdminContext.js';
 import { getStudentsByClass, verifyStudentLms } from '../../core/roster-data.js';
+import { submissionRows, getRecordPeriod } from '../practiceSubmissions.js';
 
 export default function PrintTab() {
   const {
@@ -12,12 +13,15 @@ export default function PrintTab() {
     printPeriod,
     setPrintPeriod,
     practiceSubs,
+    practiceAttempts = [],
     handleClearPracticeClass,
     handleDeletePracticeSubmission,
     handleAdminConfirmScore,
     handleAdminConfirmBatchScores,
     handleExportStudentHtml
   } = useAdmin();
+
+  const activePeriod = printPeriod === 'midterm' ? 'midterm' : 'final';
 
   const classRoster = useMemo(() => getStudentsByClass(printClass) || [], [printClass]);
 
@@ -42,47 +46,71 @@ export default function PrintTab() {
     return idx !== -1 ? idx : 999;
   };
 
-  // 1. Lọc và gom nhóm bài nộp ôn tập: Duy nhất (unique) 1 học sinh / 1 mã LMS trong lớp
-  // Lấy kết quả cao nhất (bestScore), đếm tổng số lần làm (totalAttempts)
+  // 1. Lọc và gom nhóm bài nộp ôn tập theo đúng đợt (Cuối HK1 / Giữa HK1) & Duy nhất 1 HS / Mã LMS
   const uniquePracticeSubs = useMemo(() => {
-    const classSubs = (practiceSubs || []).filter(s => s.studentClass === printClass);
+    const allPracticeRows = submissionRows([], practiceSubs || [], practiceAttempts || []);
+    const classSubs = allPracticeRows.filter(s => s.studentClass === printClass && getRecordPeriod(s) === activePeriod);
     const map = new Map();
     classSubs.forEach(sub => {
       const key = String(sub.studentId || '').trim();
       if (!key) return;
-      const pts = sub.finalScore !== undefined ? sub.finalScore : (sub.score !== undefined ? sub.score : 0);
+      const pts = Number(sub.finalScore !== undefined ? sub.finalScore : (sub.score !== undefined ? sub.score : 0)) || 0;
+      const reportedAttempts = Math.max(1, Number(sub.totalAttempts) || Number(sub.attemptNumber) || 1);
       const existing = map.get(key);
       if (!existing) {
         map.set(key, {
           ...sub,
           bestScore: pts,
-          totalAttempts: sub.totalAttempts || sub.attemptNumber || 1,
-          allIds: [sub.id]
+          scores: [pts],
+          recordCount: 1,
+          maxReportedAttempts: reportedAttempts,
+          latestSubmittedAt: sub.submittedAt || '',
+          allIds: sub.id ? [sub.id] : []
         });
       } else {
-        const existScore = existing.bestScore;
-        const totalAttempts = Math.max(existing.totalAttempts || 1, sub.totalAttempts || sub.attemptNumber || 1, (existing.totalAttempts || 1) + 1);
-        const allIds = [...existing.allIds, sub.id];
-        if (pts >= existScore) {
+        existing.scores.push(pts);
+        existing.recordCount += 1;
+        existing.maxReportedAttempts = Math.max(existing.maxReportedAttempts, reportedAttempts);
+        if (sub.id && !existing.allIds.includes(sub.id)) existing.allIds.push(sub.id);
+        if (sub.submittedAt && (!existing.latestSubmittedAt || String(sub.submittedAt) > String(existing.latestSubmittedAt))) {
+          existing.latestSubmittedAt = sub.submittedAt;
+        }
+        if (pts >= existing.bestScore) {
           map.set(key, {
             ...sub,
             bestScore: pts,
-            totalAttempts,
-            allIds
+            scores: existing.scores,
+            recordCount: existing.recordCount,
+            maxReportedAttempts: existing.maxReportedAttempts,
+            latestSubmittedAt: existing.latestSubmittedAt,
+            allIds: existing.allIds
           });
-        } else {
-          existing.totalAttempts = totalAttempts;
-          existing.allIds = allIds;
         }
       }
     });
-    return Array.from(map.values()).sort((a, b) => {
-      const posA = getRosterIndex(a);
-      const posB = getRosterIndex(b);
-      if (posA !== posB) return posA - posB;
-      return (a.studentId || '').localeCompare(b.studentId || '', undefined, { numeric: true });
-    });
-  }, [practiceSubs, printClass, classRoster]);
+    return Array.from(map.values())
+      .map(entry => {
+        const topScores = entry.scores.slice().sort((a, b) => b - a).slice(0, 4);
+        const avgTop4 = topScores.length > 0
+          ? Math.round((topScores.reduce((sum, v) => sum + v, 0) / topScores.length) * 10) / 10
+          : 0;
+        const totalAttempts = activePeriod === 'final'
+          ? (entry.recordCount > 1 ? entry.recordCount : Math.max(entry.recordCount, entry.maxReportedAttempts))
+          : Math.max(entry.recordCount, entry.maxReportedAttempts);
+        return {
+          ...entry,
+          avgTop4,
+          totalAttempts,
+          submittedAt: entry.latestSubmittedAt || entry.submittedAt
+        };
+      })
+      .sort((a, b) => {
+        const posA = getRosterIndex(a);
+        const posB = getRosterIndex(b);
+        if (posA !== posB) return posA - posB;
+        return (a.studentId || '').localeCompare(b.studentId || '', undefined, { numeric: true });
+      });
+  }, [practiceSubs, practiceAttempts, printClass, activePeriod, classRoster]);
 
   const formatConfirmedTime = (val) => {
     if (!val) return '';
@@ -97,10 +125,10 @@ export default function PrintTab() {
     }
   };
 
-  // 2. Lọc và gom nhóm bài nộp thi chính thức: Duy nhất 1 học sinh / 1 mã LMS trong lớp
+  // 2. Lọc và gom nhóm bài nộp thi chính thức theo đúng đợt: Duy nhất 1 học sinh / 1 mã LMS trong lớp
   // Sắp xếp chính xác theo thứ tự STT sổ điểm / danh sách học sinh của lớp
   const uniqueExamSubs = useMemo(() => {
-    const classSubs = (submissions || []).filter(s => s.studentClass === printClass);
+    const classSubs = (submissions || []).filter(s => s.studentClass === printClass && getRecordPeriod(s) === activePeriod);
     const map = new Map();
     classSubs.forEach(sub => {
       const key = String(sub.studentId || '').trim();
@@ -124,15 +152,17 @@ export default function PrintTab() {
       if (posA !== posB) return posA - posB;
       return (a.studentId || '').localeCompare(b.studentId || '', undefined, { numeric: true });
     });
-  }, [submissions, printClass, classRoster]);
+  }, [submissions, printClass, activePeriod, classRoster]);
 
   // 3. Tự động đổi tên file xuất bản in / PDF theo cú pháp tên lớp của Asian School
   const handlePrint = () => {
     const originalTitle = document.title;
     const safeClass = (printClass || 'CHUA_CHON').replace(/[^a-zA-Z0-9]/g, '_');
     const docTitle = printType === 'practice'
-      ? `BANG_DIEM_ON_TAP_LOP_${safeClass}`
-      : (printPeriod === 'final'
+      ? (activePeriod === 'final'
+          ? `BANG_DIEM_ON_TAP_LOP_${safeClass}_CK1`
+          : `BANG_DIEM_ON_TAP_LOP_${safeClass}_GK1`)
+      : (activePeriod === 'final'
           ? `BANG_DIEM_THI_CK1_LOP_${safeClass}`
           : `BANG_DIEM_THI_GK1_LOP_${safeClass}`);
 
@@ -157,7 +187,7 @@ export default function PrintTab() {
                   if (setPrintPeriod) setPrintPeriod('midterm');
                 }}
                 className={`px-3 py-1.5 rounded-lg transition ${
-                  printType === 'exam' && printPeriod !== 'final'
+                  printType === 'exam' && activePeriod !== 'final'
                     ? 'bg-blue-600 text-white shadow'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -171,7 +201,7 @@ export default function PrintTab() {
                   if (setPrintPeriod) setPrintPeriod('final');
                 }}
                 className={`px-3 py-1.5 rounded-lg transition ${
-                  printType === 'exam' && printPeriod === 'final'
+                  printType === 'exam' && activePeriod === 'final'
                     ? 'bg-indigo-600 text-white shadow'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -180,14 +210,31 @@ export default function PrintTab() {
               </button>
               <button
                 type="button"
-                onClick={() => setPrintType('practice')}
+                onClick={() => {
+                  setPrintType('practice');
+                  if (setPrintPeriod) setPrintPeriod('final');
+                }}
                 className={`px-3 py-1.5 rounded-lg transition ${
-                  printType === 'practice'
+                  printType === 'practice' && activePeriod === 'final'
                     ? 'bg-purple-600 text-white shadow'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                📖 Ôn Tập Đề Cương
+                📖 Ôn Tập Cuối HK1
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPrintType('practice');
+                  if (setPrintPeriod) setPrintPeriod('midterm');
+                }}
+                className={`px-3 py-1.5 rounded-lg transition ${
+                  printType === 'practice' && activePeriod !== 'final'
+                    ? 'bg-slate-600 text-white shadow'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                🗂️ Ôn Tập Giữa HK1 (Cũ)
               </button>
             </div>
           </div>
@@ -224,12 +271,12 @@ export default function PrintTab() {
           {printType === 'practice' && (
             <button
               type="button"
-              onClick={() => handleClearPracticeClass(printClass)}
+              onClick={() => handleClearPracticeClass(printClass, activePeriod)}
               className="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 font-bold text-xs rounded-xl shadow-sm transition flex items-center space-x-1.5"
-              title={`Xóa toàn bộ dữ liệu ôn tập của Lớp ${printClass}`}
+              title={`Xóa toàn bộ dữ liệu ôn tập ${activePeriod === 'final' ? 'Cuối HK1' : 'Giữa HK1'} của Lớp ${printClass}`}
             >
               <span>🗑️</span>
-              <span>Xóa Bảng Điểm Lớp {printClass}</span>
+              <span>Xóa Ôn Tập {activePeriod === 'final' ? 'CK1' : 'GK1'} Lớp {printClass}</span>
             </button>
           )}
           <button
@@ -266,7 +313,7 @@ export default function PrintTab() {
           <>
             <div className="text-center space-y-1">
               <h2 className="text-lg font-black uppercase tracking-tight text-slate-950">
-                {printPeriod === 'final'
+                {activePeriod === 'final'
                   ? 'BẢNG TỔNG HỢP ĐIỂM KIỂM TRA ĐÁNH GIÁ CUỐI HỌC KỲ 1'
                   : 'BẢNG TỔNG HỢP ĐIỂM KIỂM TRA ĐÁNH GIÁ GIỮA HỌC KỲ 1'}
               </h2>
@@ -384,10 +431,14 @@ export default function PrintTab() {
           <>
             <div className="text-center space-y-1">
               <h2 className="text-lg font-black uppercase tracking-tight text-slate-950">
-                BẢNG TỔNG HỢP KẾT QUẢ ÔN TẬP ĐỀ CƯƠNG TIN HỌC
+                {activePeriod === 'final'
+                  ? 'BẢNG TỔNG HỢP KẾT QUẢ ÔN TẬP ĐỀ CƯƠNG TIN HỌC — CUỐI HỌC KỲ 1'
+                  : 'BẢNG TỔNG HỢP KẾT QUẢ ÔN TẬP ĐỀ CƯƠNG TIN HỌC — GIỮA HỌC KỲ 1'}
               </h2>
               <p className="text-xs font-semibold text-slate-700">
-                Đánh giá số lần rèn luyện & điểm số ôn tập đề cương • Lớp {printClass} • Giáo viên phụ trách: Thầy Trần Gia Huy
+                {activePeriod === 'final'
+                  ? `Đánh giá số lần rèn luyện & điểm số ôn tập (Thang điểm 10, quy đổi KTTX từ 4 lượt) • Lớp ${printClass} • Giáo viên phụ trách: Thầy Trần Gia Huy`
+                  : `Đánh giá số lần rèn luyện & điểm số ôn tập đề cương • Lớp ${printClass} • Giáo viên phụ trách: Thầy Trần Gia Huy`}
               </p>
             </div>
 
@@ -411,7 +462,7 @@ export default function PrintTab() {
                 {uniquePracticeSubs.length === 0 ? (
                   <tr>
                     <td colSpan="10" className="py-8 text-center text-slate-500 italic">
-                      Chưa có dữ liệu bài làm ôn tập đề cương nào của Lớp {printClass}.
+                      Chưa có dữ liệu bài làm ôn tập đề cương {activePeriod === 'final' ? 'Cuối HK1' : 'Giữa HK1'} nào của Lớp {printClass}.
                     </td>
                   </tr>
                 ) : (
@@ -446,10 +497,10 @@ export default function PrintTab() {
                         </td>
                         <td className="py-2 px-3 border-r border-slate-300 text-center font-black text-sm text-red-600">{pts}</td>
                         <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code text-slate-700">
-                          {sub.correctCount !== undefined ? `${sub.correctCount}/${sub.totalQuestions || 25}` : '—'}
+                          {sub.correctCount !== undefined ? `${sub.correctCount}/${sub.totalQuestions || (Number(sub.grade) === 10 ? 19 : 28)}` : '—'}
                         </td>
                         <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code text-[11px] text-slate-600">
-                          {sub.submittedAt ? new Date(sub.submittedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '—'}
+                          {sub.submittedAt ? new Date(sub.submittedAt).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'}
                         </td>
                         <td className="py-2 px-3 border-r border-slate-300 text-center font-bold">
                           {isPass ? (
@@ -459,19 +510,18 @@ export default function PrintTab() {
                           )}
                         </td>
                         <td className="py-2 px-3 border-r border-slate-300 text-slate-700 italic">
-                          {attempts >= 5 && isPass ? 'Đủ điều kiện dự thi GK1' : `Đã rèn luyện ${attempts} lượt`}
+                          {activePeriod === 'final'
+                            ? (attempts >= 4 ? `Đủ 4 lượt (TB 4 lượt: ${sub.avgTop4}đ)` : `Đã làm ${attempts}/4 lượt (TB: ${sub.avgTop4}đ)`)
+                            : (attempts >= 5 && isPass ? 'Đủ điều kiện dự thi GK1' : `Đã rèn luyện ${attempts} lượt`)}
                         </td>
                         <td className="py-2 px-3 text-center print:hidden no-print">
                           <button
                             type="button"
                             onClick={() => {
-                              if (sub.allIds && sub.allIds.length > 0) {
-                                sub.allIds.forEach(id => handleDeletePracticeSubmission(id, sub.fullName || sub.studentId));
-                              } else {
-                                handleDeletePracticeSubmission(sub.id, sub.fullName || sub.studentId);
-                              }
+                              const targetIds = sub.allIds && sub.allIds.length > 0 ? (sub.allIds.length === 1 ? sub.allIds[0] : sub.allIds) : sub.id;
+                              handleDeletePracticeSubmission(targetIds, getCanonicalName(sub) || sub.fullName || sub.studentId);
                             }}
-                            title="Xóa toàn bộ lượt làm của học sinh này"
+                            title={`Xóa toàn bộ lượt làm ${activePeriod === 'final' ? 'Cuối HK1' : 'Giữa HK1'} của học sinh này`}
                             className="p-1 hover:bg-rose-100 text-rose-600 rounded transition"
                           >
                             🗑️

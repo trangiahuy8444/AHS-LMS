@@ -1,7 +1,7 @@
 // Điều phối ca thi theo từng lớp
 // s: state của Cổng Quản Trị (xem hooks/useAdminController.js)
 export function createClassAccessActions(s) {
-  const { setLiveSessions, setSubmissions, setPracticeSubs, setConfig, showToast, showDialog } = s;
+  const { setLiveSessions, setSubmissions, setPracticeSubs, setPracticeAttempts, setConfig, showToast, showDialog } = s;
 
   // --- ĐIỀU PHỐI CA THI THEO TỪNG LỚP HỌC (CLASS ACCESS CONTROL) ---
 
@@ -202,16 +202,18 @@ export function createClassAccessActions(s) {
     );
   };
 
-  const handleClearPracticeClass = (cls) => {
+  const handleClearPracticeClass = (cls, period = null) => {
+    const periodLabel = period === 'final' ? ' Cuối HK1' : (period === 'midterm' ? ' Giữa HK1' : '');
     showDialog(
-      `Xóa Bảng Điểm Ôn Tập Lớp ${cls} 🗑️`,
-      `Thầy có chắc chắn muốn XÓA TOÀN BỘ kết quả ôn tập đề cương của Lớp ${cls} không?\n\n(Hành động này giúp làm sạch bảng điểm cho đợt ôn tập mới của lớp, không ảnh hưởng đến các lớp khác).`,
+      `Xóa Bảng Điểm Ôn Tập${periodLabel} Lớp ${cls} 🗑️`,
+      `Thầy có chắc chắn muốn XÓA TOÀN BỘ kết quả ôn tập đề cương${periodLabel} của Lớp ${cls} không?\n\n(Chỉ xóa dữ liệu của đợt đang chọn, không ảnh hưởng các lớp hoặc đợt khác).`,
       'warning',
       () => {
         if (window.AsianSchoolStorage && window.AsianSchoolStorage.clearPracticeSubmissionsByClass) {
-          window.AsianSchoolStorage.clearPracticeSubmissionsByClass(cls);
+          window.AsianSchoolStorage.clearPracticeSubmissionsByClass(cls, period);
           if (setPracticeSubs) setPracticeSubs(window.AsianSchoolStorage.getPracticeSubmissions());
-          showToast(`Đã xóa toàn bộ kết quả ôn tập của Lớp ${cls}!`, 'success', `Lớp ${cls}`);
+          if (setPracticeAttempts && window.AsianSchoolStorage.getPracticeAttempts) setPracticeAttempts(window.AsianSchoolStorage.getPracticeAttempts());
+          showToast(`Đã xóa toàn bộ kết quả ôn tập${periodLabel} của Lớp ${cls}!`, 'success', `Lớp ${cls}`);
         }
       }
     );
@@ -227,6 +229,7 @@ export function createClassAccessActions(s) {
         if (window.AsianSchoolStorage && window.AsianSchoolStorage.deletePracticeSubmission) {
           window.AsianSchoolStorage.deletePracticeSubmission(subId);
           if (setPracticeSubs) setPracticeSubs(window.AsianSchoolStorage.getPracticeSubmissions());
+          if (setPracticeAttempts && window.AsianSchoolStorage.getPracticeAttempts) setPracticeAttempts(window.AsianSchoolStorage.getPracticeAttempts());
           showToast(`Đã xóa lượt ôn tập của ${displayName}!`, 'success', 'Xóa Lượt Ôn Tập');
         }
       }

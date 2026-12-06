@@ -1,3 +1,11 @@
+export const FINAL_PERIOD_CUTOFF = '2026-12-05';
+
+export function getRecordPeriod(row) {
+  if (row?.examPeriod === 'final') return 'final';
+  if (row?.examPeriod === 'midterm') return 'midterm';
+  return String(row?.submittedAt || '') >= FINAL_PERIOD_CUTOFF ? 'final' : 'midterm';
+}
+
 function sameJsonValue(left, right) {
   if (left === right) return true;
   if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;

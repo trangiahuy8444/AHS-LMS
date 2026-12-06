@@ -1,0 +1,149 @@
+// @vitest-environment jsdom
+import React, { useState } from 'react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { AdminContext } from '../src/admin/AdminContext.js';
+import PrintTab from '../src/admin/tabs/PrintTab.jsx';
+import { getRecordPeriod } from '../src/admin/practiceSubmissions.js';
+
+afterEach(() => {
+  cleanup();
+});
+
+const MIDTERM_PRACTICE = {
+  id: 'prac_gk1_1',
+  mode: 'practice',
+  grade: 8,
+  studentClass: '8/19',
+  studentId: '819001',
+  fullName: 'Học Sinh Giữa HK1',
+  score: 6.5,
+  finalScore: 6.5,
+  maxScore: 7,
+  attemptNumber: 3,
+  totalAttempts: 3,
+  correctCount: 26,
+  totalQuestions: 28,
+  submittedAt: '2026-11-11T02:30:00.000Z'
+};
+
+const FINAL_PRACTICE_1 = {
+  id: 'prac_ck1_1',
+  mode: 'practice',
+  grade: 8,
+  studentClass: '8/19',
+  studentId: '819002',
+  fullName: 'Học Sinh Cuối HK1',
+  score: 8,
+  finalScore: 8,
+  mcqPoints: 5.6,
+  maxScore: 10,
+  attemptNumber: 1,
+  correctCount: 22,
+  totalQuestions: 28,
+  submittedAt: '2026-12-06T03:00:00.000Z'
+};
+
+const FINAL_PRACTICE_2 = {
+  id: 'prac_ck1_2',
+  mode: 'practice',
+  grade: 8,
+  studentClass: '8/19',
+  studentId: '819002',
+  fullName: 'Học Sinh Cuối HK1',
+  score: 9,
+  finalScore: 9,
+  mcqPoints: 6.3,
+  maxScore: 10,
+  attemptNumber: 1,
+  correctCount: 25,
+  totalQuestions: 28,
+  submittedAt: '2026-12-06T04:00:00.000Z'
+};
+
+const MIDTERM_EXAM = {
+  id: 'exam_gk1_1',
+  mode: 'exam',
+  grade: 8,
+  studentClass: '8/19',
+  studentId: '819001',
+  fullName: 'Thí Sinh Giữa HK1',
+  examCode: '101',
+  mcqPoints: 6.5,
+  isGraded: true,
+  essayTotal: 2.5,
+  finalScore: 9.0,
+  submittedAt: '2026-11-12T02:00:00.000Z'
+};
+
+function PrintTabHarness({ initialType = 'practice', initialPeriod = 'final', onClear }) {
+  const [printClass, setPrintClass] = useState('8/19');
+  const [printType, setPrintType] = useState(initialType);
+  const [printPeriod, setPrintPeriod] = useState(initialPeriod);
+  const ctx = {
+    submissions: [MIDTERM_EXAM],
+    printClass,
+    setPrintClass,
+    printType,
+    setPrintType,
+    printPeriod,
+    setPrintPeriod,
+    practiceSubs: [MIDTERM_PRACTICE],
+    practiceAttempts: [FINAL_PRACTICE_1, FINAL_PRACTICE_2],
+    handleClearPracticeClass: onClear || vi.fn(),
+    handleDeletePracticeSubmission: vi.fn(),
+    handleAdminConfirmScore: vi.fn(),
+    handleAdminConfirmBatchScores: vi.fn(),
+    handleExportStudentHtml: vi.fn()
+  };
+  return (
+    <AdminContext.Provider value={ctx}>
+      <PrintTab />
+    </AdminContext.Provider>
+  );
+}
+
+describe('Phân tách dữ liệu Giữa HK1 và Cuối HK1 trong PrintTab', () => {
+  it('getRecordPeriod phân biệt chính xác đợt midterm và final theo trường examPeriod hoặc mốc ngày', () => {
+    expect(getRecordPeriod({ submittedAt: '2026-11-15T01:00:00Z' })).toBe('midterm');
+    expect(getRecordPeriod({ submittedAt: '2026-12-06T01:00:00Z' })).toBe('final');
+    expect(getRecordPeriod({ examPeriod: 'midterm', submittedAt: '2026-12-06T01:00:00Z' })).toBe('midterm');
+    expect(getRecordPeriod({ examPeriod: 'final', submittedAt: '2026-11-15T01:00:00Z' })).toBe('final');
+  });
+
+  it('Ôn Tập Cuối HK1 chỉ hiển thị học sinh Cuối HK1, không lẫn dữ liệu ôn tập Giữa HK1 cũ', () => {
+    render(<PrintTabHarness initialType="practice" initialPeriod="final" />);
+    expect(screen.getByText('BẢNG TỔNG HỢP KẾT QUẢ ÔN TẬP ĐỀ CƯƠNG TIN HỌC — CUỐI HỌC KỲ 1')).toBeTruthy();
+    expect(screen.getByText('Học Sinh Cuối HK1')).toBeTruthy();
+    expect(screen.queryByText('Học Sinh Giữa HK1')).toBeNull();
+    expect(screen.getByText('2 lượt')).toBeTruthy();
+    expect(screen.getByText('Đã làm 2/4 lượt (TB: 8.5đ)')).toBeTruthy();
+  });
+
+  it('Chuyển sang Ôn Tập Giữa HK1 (Cũ) vẫn xem lại được dữ liệu cũ mà không lẫn Cuối HK1', () => {
+    render(<PrintTabHarness initialType="practice" initialPeriod="final" />);
+    fireEvent.click(screen.getByRole('button', { name: /Ôn Tập Giữa HK1 \(Cũ\)/i }));
+    expect(screen.getByText('BẢNG TỔNG HỢP KẾT QUẢ ÔN TẬP ĐỀ CƯƠNG TIN HỌC — GIỮA HỌC KỲ 1')).toBeTruthy();
+    expect(screen.getByText('Học Sinh Giữa HK1')).toBeTruthy();
+    expect(screen.queryByText('Học Sinh Cuối HK1')).toBeNull();
+    expect(screen.getByText('3 lượt')).toBeTruthy();
+  });
+
+  it('Nút xóa lớp trong Ôn tập truyền đúng đợt đang chọn (final/midterm)', () => {
+    const onClear = vi.fn();
+    render(<PrintTabHarness initialType="practice" initialPeriod="final" onClear={onClear} />);
+    fireEvent.click(screen.getByRole('button', { name: /Xóa Ôn Tập CK1 Lớp 8\/19/i }));
+    expect(onClear).toHaveBeenCalledWith('8/19', 'final');
+  });
+
+  it('Thi Cuối HK1 không lẫn bài thi Giữa HK1 cũ, còn Thi Giữa HK1 vẫn hiển thị đầy đủ', () => {
+    render(<PrintTabHarness initialType="exam" initialPeriod="final" />);
+    expect(screen.getByText('BẢNG TỔNG HỢP ĐIỂM KIỂM TRA ĐÁNH GIÁ CUỐI HỌC KỲ 1')).toBeTruthy();
+    expect(screen.queryByText('Thí Sinh Giữa HK1')).toBeNull();
+    expect(screen.getByText(/Chưa có dữ liệu bài nộp nào của Lớp 8\/19/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Thi Giữa HK1/i }));
+    expect(screen.getByText('BẢNG TỔNG HỢP ĐIỂM KIỂM TRA ĐÁNH GIÁ GIỮA HỌC KỲ 1')).toBeTruthy();
+    expect(screen.getByText('Thí Sinh Giữa HK1')).toBeTruthy();
+  });
+});

@@ -64,7 +64,7 @@ export function useAdminController() {
   // Print Gradebook Tab State
   const [printClass, setPrintClass] = useState('8/19');
   const [printType, setPrintType] = useState('exam'); // 'exam' | 'practice'
-  const [printPeriod, setPrintPeriod] = useState(config.examPeriod || 'midterm'); // 'midterm' | 'final'
+  const [printPeriod, setPrintPeriod] = useState(config.examPeriod || 'final'); // 'midterm' | 'final'
   const [practiceSubs, setPracticeSubs] = useState([]);
   const [practiceAttempts, setPracticeAttempts] = useState([]);
 
