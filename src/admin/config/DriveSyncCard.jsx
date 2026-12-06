@@ -341,11 +341,12 @@ function normalizeIsoText(val) {
 }
 
 function resolvePracticePeriod(r) {
+  var iso = normalizeIsoText(r ? r[0] : "");
+  if (iso >= PRACTICE_FINAL_CUTOFF) return "final";
   var modeText = String(r && r[15] ? r[15] : "");
   var explicit = modeText ? modeText.split("|")[0].trim() : "";
   if (explicit === "midterm" || explicit === "final") return explicit;
-  var iso = normalizeIsoText(r ? r[0] : "");
-  return iso >= PRACTICE_FINAL_CUTOFF ? "final" : "midterm";
+  return "midterm";
 }
 
 function isAuthorized(data) {

@@ -98,7 +98,8 @@
       '10/14': 'practice_only',
       '10/15': 'practice_only',
       '10/16': 'practice_only'
-    }
+    },
+    kttxDeductions: {}
   };
 
   function isRecoveredAssessmentRecord(sub) {
@@ -1871,7 +1872,7 @@
           durationSeconds: durationSec,
           durationFormatted: durationText,
           submittedAt: subDoc.submittedAt || new Date().toISOString(),
-          examPeriod: subDoc.examPeriod || cfg.examPeriod || 'final',
+          examPeriod: String(subDoc.submittedAt || new Date().toISOString()) >= '2026-12-05' ? 'final' : (subDoc.examPeriod || cfg.examPeriod || 'final'),
           instantFeedback: subDoc.instantFeedback !== undefined ? Boolean(subDoc.instantFeedback) : (cfg.practiceInstantFeedback !== false),
           lateNote: subDoc.overtimeSeconds ? `Nộp muộn +${subDoc.overtimeSeconds}s` : 'Đúng hạn',
           mode: subDoc.mode || 'exam'
@@ -2160,7 +2161,7 @@
           startedAt,
           durationSeconds: durationSec,
           durationFormatted: durationText,
-          examPeriod: p.examPeriod || cfg.examPeriod || 'final',
+          examPeriod: String(p.submittedAt || p.timestamp || '') >= '2026-12-05' ? 'final' : (p.examPeriod || cfg.examPeriod || 'final'),
           instantFeedback: p.instantFeedback !== undefined ? Boolean(p.instantFeedback) : (cfg.practiceInstantFeedback !== false)
         };
       });

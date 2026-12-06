@@ -503,4 +503,32 @@ test('Mô phỏng End-to-End 5 lượt/khối (Khối 8, 9, 10 — đủ trườ
   assert.strictEqual(afterRecalc['1001'][7], 4);
   assert.strictEqual(afterRecalc['1001'][10], 5.8);
   assert.strictEqual(afterRecalc['1001'][11], 'Thiếu 1 lượt (4/5)');
+
+  // Hồi quy: dòng nộp ngày >= 2026-12-05 dù bị gắn nhầm tag "midterm | Hiện đáp án ngay" vẫn phải được tính vào CK1
+  const onTapSheet = sheetsEnv.sheets.get('On_Tap_De_Cuong');
+  onTapSheet.getRange(onTapSheet.getLastRow() + 1, 1, 1, 16).setValues([[
+    '2026-12-06T09:30:00.000Z',
+    '803',
+    'Học Sinh Test Tag Nhầm',
+    8,
+    '8/20',
+    1,
+    8.5,
+    24,
+    0,
+    '3 phút 00 giây',
+    'prac-803-1',
+    '2026-12-06T09:27:00.000Z',
+    180,
+    0,
+    8.5,
+    'midterm | Hiện đáp án ngay'
+  ]]);
+  sheetsEnv.ctx.tinhLaiQuyDoiKTTX();
+  const afterMisTag = Object.fromEntries(sheetsEnv.readTable('Quy_Doi_KTTX').map(r => [String(r[0]), r]));
+  assert.ok(afterMisTag['803'], 'Dòng ngày 2026-12-06 bị gắn nhầm midterm vẫn phải xuất hiện ở Quy_Doi_KTTX');
+  assert.strictEqual(afterMisTag['803'][4], 'KTTX 2');
+  assert.strictEqual(afterMisTag['803'][7], 1);
+  assert.strictEqual(afterMisTag['803'][10], 2.1);
+  assert.strictEqual(afterMisTag['803'][11], 'Thiếu 3 lượt (1/4)');
 });

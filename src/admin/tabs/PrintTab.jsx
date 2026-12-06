@@ -18,10 +18,37 @@ export default function PrintTab() {
     handleDeletePracticeSubmission,
     handleAdminConfirmScore,
     handleAdminConfirmBatchScores,
-    handleExportStudentHtml
+    handleExportStudentHtml,
+    config = {},
+    setConfig
   } = useAdmin();
 
   const activePeriod = printPeriod === 'midterm' ? 'midterm' : 'final';
+  const kttxDeductions = useMemo(
+    () => (config && config.kttxDeductions && typeof config.kttxDeductions === 'object' ? config.kttxDeductions : {}),
+    [config]
+  );
+
+  const handleUpdateDeduction = (gradeVal, studentId, rawVal) => {
+    const cleanId = String(studentId || '').trim();
+    if (!cleanId) return;
+    const parsed = Math.max(0, Math.min(10, Math.round(Number(rawVal) || 0)));
+    const key = `${gradeVal}|${cleanId}`;
+    const nextMap = { ...kttxDeductions };
+    if (parsed > 0) {
+      nextMap[key] = parsed;
+    } else {
+      delete nextMap[key];
+    }
+    try {
+      const updated = window.AsianSchoolStorage?.saveConfig?.({ kttxDeductions: nextMap });
+      if (setConfig) {
+        setConfig(updated || { ...config, kttxDeductions: nextMap });
+      }
+    } catch {
+      if (setConfig) setConfig({ ...config, kttxDeductions: nextMap });
+    }
+  };
 
   const classRoster = useMemo(() => getStudentsByClass(printClass) || [], [printClass]);
 
@@ -56,12 +83,22 @@ export default function PrintTab() {
       if (!key) return;
       const pts = Number(sub.finalScore !== undefined ? sub.finalScore : (sub.score !== undefined ? sub.score : 0)) || 0;
       const reportedAttempts = Math.max(1, Number(sub.totalAttempts) || Number(sub.attemptNumber) || 1);
+      const hasDuration = sub.durationSeconds !== undefined && sub.durationSeconds !== null && sub.durationSeconds !== '' && Number.isFinite(Number(sub.durationSeconds));
+      const durationSec = hasDuration ? Number(sub.durationSeconds) : null;
+      const violations = Number(sub.violations || 0) || 0;
+      const isFast = hasDuration && durationSec < 120;
+      const isViolated = violations > 2;
+      const isValidCk1 = !isFast && !isViolated;
+
       const existing = map.get(key);
       if (!existing) {
         map.set(key, {
           ...sub,
           bestScore: pts,
           scores: [pts],
+          validScores: isValidCk1 ? [pts] : [],
+          invalidFastCount: isFast ? 1 : 0,
+          invalidViolationCount: isViolated ? 1 : 0,
           recordCount: 1,
           maxReportedAttempts: reportedAttempts,
           latestSubmittedAt: sub.submittedAt || '',
@@ -69,6 +106,9 @@ export default function PrintTab() {
         });
       } else {
         existing.scores.push(pts);
+        if (isValidCk1) existing.validScores.push(pts);
+        if (isFast) existing.invalidFastCount += 1;
+        if (isViolated) existing.invalidViolationCount += 1;
         existing.recordCount += 1;
         existing.maxReportedAttempts = Math.max(existing.maxReportedAttempts, reportedAttempts);
         if (sub.id && !existing.allIds.includes(sub.id)) existing.allIds.push(sub.id);
@@ -80,6 +120,9 @@ export default function PrintTab() {
             ...sub,
             bestScore: pts,
             scores: existing.scores,
+            validScores: existing.validScores,
+            invalidFastCount: existing.invalidFastCount,
+            invalidViolationCount: existing.invalidViolationCount,
             recordCount: existing.recordCount,
             maxReportedAttempts: existing.maxReportedAttempts,
             latestSubmittedAt: existing.latestSubmittedAt,
@@ -90,15 +133,31 @@ export default function PrintTab() {
     });
     return Array.from(map.values())
       .map(entry => {
-        const topScores = entry.scores.slice().sort((a, b) => b - a).slice(0, 4);
-        const avgTop4 = topScores.length > 0
-          ? Math.round((topScores.reduce((sum, v) => sum + v, 0) / topScores.length) * 10) / 10
+        const key = String(entry.studentId || '').trim();
+        const gradeVal = Number(String(entry.grade || String(printClass || '').split('/')[0] || '').trim()) || 0;
+        const deductionRaw = kttxDeductions[`${gradeVal}|${key}`] ?? kttxDeductions[key] ?? 0;
+        const deductions = Math.max(0, Math.min(10, Math.round(Number(deductionRaw) || 0)));
+        const requiredAttempts = 4 + deductions;
+        const topValidScores = entry.validScores.slice().sort((a, b) => b - a).slice(0, requiredAttempts);
+        const validCount = entry.validScores.length;
+        const kttxScore = topValidScores.length > 0
+          ? Math.round((topValidScores.reduce((sum, v) => sum + v, 0) / requiredAttempts) * 10) / 10
+          : 0;
+        const topAll4 = entry.scores.slice().sort((a, b) => b - a).slice(0, 4);
+        const avgTop4 = topAll4.length > 0
+          ? Math.round((topAll4.reduce((sum, v) => sum + v, 0) / topAll4.length) * 10) / 10
           : 0;
         const totalAttempts = activePeriod === 'final'
           ? (entry.recordCount > 1 ? entry.recordCount : Math.max(entry.recordCount, entry.maxReportedAttempts))
           : Math.max(entry.recordCount, entry.maxReportedAttempts);
         return {
           ...entry,
+          gradeVal,
+          deductions,
+          requiredAttempts,
+          validCount,
+          kttxScore,
+          kttxColLabel: gradeVal === 10 ? 'KTTX 3' : 'KTTX 2',
           avgTop4,
           totalAttempts,
           submittedAt: entry.latestSubmittedAt || entry.submittedAt
@@ -110,7 +169,7 @@ export default function PrintTab() {
         if (posA !== posB) return posA - posB;
         return (a.studentId || '').localeCompare(b.studentId || '', undefined, { numeric: true });
       });
-  }, [practiceSubs, practiceAttempts, printClass, activePeriod, classRoster]);
+  }, [practiceSubs, practiceAttempts, printClass, activePeriod, classRoster, kttxDeductions]);
 
   const formatConfirmedTime = (val) => {
     if (!val) return '';
@@ -171,6 +230,68 @@ export default function PrintTab() {
     setTimeout(() => {
       document.title = originalTitle;
     }, 1500);
+  };
+
+  const handleExportKttxCsv = () => {
+    const csvEscape = (val) => {
+      const s = String(val ?? '');
+      return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const headers = [
+      'STT',
+      'Ma LMS',
+      'Ho va Ten',
+      'Lop',
+      'Cot Diem',
+      'Diem Tru',
+      'Luot Yeu Cau',
+      'Luot Hop Le',
+      'Tong Luot Nop',
+      'Loai (<2p)',
+      'Loai (>2 VP)',
+      'Diem Cao Nhat',
+      'Diem TB Quy Doi KTTX',
+      'Trang Thai'
+    ];
+    const rows = uniquePracticeSubs.map((sub, idx) => {
+      const matchedRoster = classRoster.find(st => verifyStudentLms(st, sub.studentId) || String(st.studentId).trim() === String(sub.studentId).trim());
+      const sttDisplay = matchedRoster?.stt || (idx + 1);
+      const pts = sub.bestScore !== undefined ? sub.bestScore : (sub.finalScore !== undefined ? sub.finalScore : (sub.score || 0));
+      const statusText = sub.validCount >= sub.requiredAttempts
+        ? `Du ${sub.kttxColLabel}`
+        : `Thieu ${sub.requiredAttempts - sub.validCount} luot`;
+      return [
+        sttDisplay,
+        sub.studentId || '',
+        getCanonicalName(sub),
+        sub.studentClass || printClass,
+        sub.kttxColLabel,
+        sub.deductions,
+        sub.requiredAttempts,
+        sub.validCount,
+        sub.totalAttempts || 1,
+        sub.invalidFastCount || 0,
+        sub.invalidViolationCount || 0,
+        pts,
+        sub.kttxScore,
+        statusText
+      ].map(csvEscape).join(',');
+    });
+    const csvContent = [headers.map(csvEscape).join(','), ...rows].join('\r\n');
+    try {
+      const safeClass = (printClass || 'CHUA_CHON').replace(/[^a-zA-Z0-9]/g, '_');
+      const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Quy_Doi_KTTX_Lop_${safeClass}_CK1.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore in headless/non-DOM environments
+    }
   };
 
   return (
@@ -266,6 +387,17 @@ export default function PrintTab() {
             >
               <span>✓</span>
               <span>Xác Nhận Thay Cả Lớp ({uniqueExamSubs.filter(s => !s.scoreConfirmed).length} HS)</span>
+            </button>
+          )}
+          {printType === 'practice' && activePeriod === 'final' && (
+            <button
+              type="button"
+              onClick={handleExportKttxCsv}
+              className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl shadow transition flex items-center space-x-1.5"
+              title={`Xuất bảng CSV quy đổi điểm KTTX lớp ${printClass} (có cột Điểm Trừ và Điểm TB KTTX)`}
+            >
+              <span>📥</span>
+              <span>Xuất CSV Quy Đổi KTTX Lớp {printClass}</span>
             </button>
           )}
           {printType === 'practice' && (
@@ -449,8 +581,15 @@ export default function PrintTab() {
                   <th className="py-2.5 px-3 border-r border-slate-400 text-center w-12">STT</th>
                   <th className="py-2.5 px-3 border-r border-slate-400">Mã LMS</th>
                   <th className="py-2.5 px-3 border-r border-slate-400">Họ và Tên Học Sinh</th>
-                  <th className="py-2.5 px-3 border-r border-slate-400 text-center">Số Lần Làm</th>
-                  <th className="py-2.5 px-3 border-r border-slate-400 text-center">Điểm Đạt (Cao Nhất)</th>
+                  <th className="py-2.5 px-3 border-r border-slate-400 text-center">
+                    {activePeriod === 'final' ? 'Hợp Lệ / Tổng Nộp' : 'Số Lần Làm'}
+                  </th>
+                  {activePeriod === 'final' && (
+                    <th className="py-2.5 px-3 border-r border-slate-400 text-center w-20">Điểm Trừ</th>
+                  )}
+                  <th className="py-2.5 px-3 border-r border-slate-400 text-center">
+                    {activePeriod === 'final' ? 'Quy Đổi KTTX' : 'Điểm Đạt (Cao Nhất)'}
+                  </th>
                   <th className="py-2.5 px-3 border-r border-slate-400 text-center">Đúng/Tổng</th>
                   <th className="py-2.5 px-3 border-r border-slate-400 text-center">Thời Điểm Nộp</th>
                   <th className="py-2.5 px-3 border-r border-slate-400 text-center">Đánh Giá (≥ 6.0)</th>
@@ -461,17 +600,18 @@ export default function PrintTab() {
               <tbody className="divide-y divide-slate-300">
                 {uniquePracticeSubs.length === 0 ? (
                   <tr>
-                    <td colSpan="10" className="py-8 text-center text-slate-500 italic">
+                    <td colSpan={activePeriod === 'final' ? 11 : 10} className="py-8 text-center text-slate-500 italic">
                       Chưa có dữ liệu bài làm ôn tập đề cương {activePeriod === 'final' ? 'Cuối HK1' : 'Giữa HK1'} nào của Lớp {printClass}.
                     </td>
                   </tr>
                 ) : (
                   uniquePracticeSubs.map((sub, idx) => {
                     const pts = sub.bestScore !== undefined ? sub.bestScore : (sub.finalScore !== undefined ? sub.finalScore : (sub.score || 0));
-                    const isPass = pts >= 6.0;
+                    const isPass = (activePeriod === 'final' ? sub.kttxScore : pts) >= 6.0;
                     const attempts = sub.totalAttempts || sub.attemptNumber || 1;
                     const matchedRoster = classRoster.find(st => verifyStudentLms(st, sub.studentId) || String(st.studentId).trim() === String(sub.studentId).trim());
                     const sttDisplay = matchedRoster?.stt || (idx + 1);
+                    const studentName = getCanonicalName(sub);
 
                     return (
                       <tr key={idx} className="text-slate-900">
@@ -479,7 +619,7 @@ export default function PrintTab() {
                         <td className="py-2 px-3 border-r border-slate-300 font-mono-code font-bold text-blue-900">{sub.studentId || '—'}</td>
                         <td className="py-2 px-3 border-r border-slate-300 font-bold">
                           <div className="flex items-center justify-between gap-1.5">
-                            <span>{getCanonicalName(sub)}</span>
+                            <span>{studentName}</span>
                             {handleExportStudentHtml && (
                               <button
                                 type="button"
@@ -493,9 +633,43 @@ export default function PrintTab() {
                           </div>
                         </td>
                         <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code font-bold text-amber-900">
-                          {attempts} lượt
+                          {activePeriod === 'final' ? (
+                            <div className="space-y-0.5">
+                              <div>{sub.validCount}/{sub.requiredAttempts} ({attempts} lượt)</div>
+                              {(sub.invalidFastCount > 0 || sub.invalidViolationCount > 0) && (
+                                <div className="text-[10px] font-normal text-rose-600">
+                                  Loại: {[sub.invalidFastCount > 0 ? `${sub.invalidFastCount} <2p` : '', sub.invalidViolationCount > 0 ? `${sub.invalidViolationCount} >2 VP` : ''].filter(Boolean).join(', ')}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            `${attempts} lượt`
+                          )}
                         </td>
-                        <td className="py-2 px-3 border-r border-slate-300 text-center font-black text-sm text-red-600">{pts}</td>
+                        {activePeriod === 'final' && (
+                          <td className="py-2 px-3 border-r border-slate-300 text-center">
+                            <input
+                              type="number"
+                              min={0}
+                              max={10}
+                              value={sub.deductions}
+                              aria-label={`Điểm trừ ${studentName || sub.studentId}`}
+                              onChange={e => handleUpdateDeduction(sub.gradeVal, sub.studentId, e.target.value)}
+                              className="w-14 px-1.5 py-1 text-center border border-slate-300 rounded font-bold text-xs print:hidden no-print"
+                            />
+                            <span className="hidden print:inline font-mono-code font-bold">{sub.deductions}</span>
+                          </td>
+                        )}
+                        <td className="py-2 px-3 border-r border-slate-300 text-center">
+                          {activePeriod === 'final' ? (
+                            <div className="space-y-0.5">
+                              <div className="font-black text-sm text-blue-900">{sub.kttxScore}</div>
+                              <div className="text-[10px] text-slate-500">Cao nhất: {pts}</div>
+                            </div>
+                          ) : (
+                            <span className="font-black text-sm text-red-600">{pts}</span>
+                          )}
+                        </td>
                         <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code text-slate-700">
                           {sub.correctCount !== undefined ? `${sub.correctCount}/${sub.totalQuestions || (Number(sub.grade) === 10 ? 19 : 28)}` : '—'}
                         </td>
@@ -511,7 +685,9 @@ export default function PrintTab() {
                         </td>
                         <td className="py-2 px-3 border-r border-slate-300 text-slate-700 italic">
                           {activePeriod === 'final'
-                            ? (attempts >= 4 ? `Đủ 4 lượt (TB 4 lượt: ${sub.avgTop4}đ)` : `Đã làm ${attempts}/4 lượt (TB: ${sub.avgTop4}đ)`)
+                            ? (sub.validCount >= sub.requiredAttempts
+                              ? `✓ Đủ ${sub.kttxColLabel} (${sub.validCount}/${sub.requiredAttempts})`
+                              : `Thiếu ${sub.requiredAttempts - sub.validCount} lượt (${sub.validCount}/${sub.requiredAttempts})`)
                             : (attempts >= 5 && isPass ? 'Đủ điều kiện dự thi GK1' : `Đã rèn luyện ${attempts} lượt`)}
                         </td>
                         <td className="py-2 px-3 text-center print:hidden no-print">

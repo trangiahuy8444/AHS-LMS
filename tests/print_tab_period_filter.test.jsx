@@ -76,10 +76,11 @@ const MIDTERM_EXAM = {
   submittedAt: '2026-11-12T02:00:00.000Z'
 };
 
-function PrintTabHarness({ initialType = 'practice', initialPeriod = 'final', onClear }) {
+function PrintTabHarness({ initialType = 'practice', initialPeriod = 'final', onClear, extraAttempts = [] }) {
   const [printClass, setPrintClass] = useState('8/19');
   const [printType, setPrintType] = useState(initialType);
   const [printPeriod, setPrintPeriod] = useState(initialPeriod);
+  const [config, setConfig] = useState({ kttxDeductions: {} });
   const ctx = {
     submissions: [MIDTERM_EXAM],
     printClass,
@@ -89,7 +90,9 @@ function PrintTabHarness({ initialType = 'practice', initialPeriod = 'final', on
     printPeriod,
     setPrintPeriod,
     practiceSubs: [MIDTERM_PRACTICE],
-    practiceAttempts: [FINAL_PRACTICE_1, FINAL_PRACTICE_2],
+    practiceAttempts: [FINAL_PRACTICE_1, FINAL_PRACTICE_2, ...extraAttempts],
+    config,
+    setConfig,
     handleClearPracticeClass: onClear || vi.fn(),
     handleDeletePracticeSubmission: vi.fn(),
     handleAdminConfirmScore: vi.fn(),
@@ -116,8 +119,84 @@ describe('Phân tách dữ liệu Giữa HK1 và Cuối HK1 trong PrintTab', () 
     expect(screen.getByText('BẢNG TỔNG HỢP KẾT QUẢ ÔN TẬP ĐỀ CƯƠNG TIN HỌC — CUỐI HỌC KỲ 1')).toBeTruthy();
     expect(screen.getByText('Học Sinh Cuối HK1')).toBeTruthy();
     expect(screen.queryByText('Học Sinh Giữa HK1')).toBeNull();
-    expect(screen.getByText('2 lượt')).toBeTruthy();
-    expect(screen.getByText('Đã làm 2/4 lượt (TB: 8.5đ)')).toBeTruthy();
+    expect(screen.getByText('2/4 (2 lượt)')).toBeTruthy();
+    expect(screen.getByText('4.3')).toBeTruthy();
+    expect(screen.getByText('Thiếu 2 lượt (2/4)')).toBeTruthy();
+  });
+
+  it('Loại lượt < 120s và > 2 vi phạm, cập nhật Điểm Trừ làm tăng lượt yêu cầu 4 -> 5 và hỗ trợ xuất CSV', () => {
+    const extraAttempts = [
+      {
+        id: 'prac_ck1_3',
+        mode: 'practice',
+        grade: 8,
+        studentClass: '8/19',
+        studentId: '819002',
+        fullName: 'Học Sinh Cuối HK1',
+        score: 7,
+        finalScore: 7,
+        durationSeconds: 150,
+        violations: 0,
+        submittedAt: '2026-12-06T05:00:00.000Z'
+      },
+      {
+        id: 'prac_ck1_4',
+        mode: 'practice',
+        grade: 8,
+        studentClass: '8/19',
+        studentId: '819002',
+        fullName: 'Học Sinh Cuối HK1',
+        score: 8,
+        finalScore: 8,
+        durationSeconds: 200,
+        violations: 2,
+        submittedAt: '2026-12-06T06:00:00.000Z'
+      },
+      {
+        id: 'prac_ck1_fast',
+        mode: 'practice',
+        grade: 8,
+        studentClass: '8/19',
+        studentId: '819002',
+        fullName: 'Học Sinh Cuối HK1',
+        score: 10,
+        finalScore: 10,
+        durationSeconds: 45,
+        violations: 0,
+        submittedAt: '2026-12-06T06:10:00.000Z'
+      },
+      {
+        id: 'prac_ck1_viol',
+        mode: 'practice',
+        grade: 8,
+        studentClass: '8/19',
+        studentId: '819002',
+        fullName: 'Học Sinh Cuối HK1',
+        score: 10,
+        finalScore: 10,
+        durationSeconds: 180,
+        violations: 3,
+        submittedAt: '2026-12-06T06:20:00.000Z'
+      }
+    ];
+
+    render(<PrintTabHarness initialType="practice" initialPeriod="final" extraAttempts={extraAttempts} />);
+    expect(screen.getByText('4/4 (6 lượt)')).toBeTruthy();
+    expect(screen.getByText('Loại: 1 <2p, 1 >2 VP')).toBeTruthy();
+    // Top 4 hop le = (9 + 8 + 8 + 7) / 4 = 8
+    expect(screen.getByText('8')).toBeTruthy();
+    expect(screen.getByText('✓ Đủ KTTX 2 (4/4)')).toBeTruthy();
+
+    const deductionInput = screen.getByLabelText('Điểm trừ Học Sinh Cuối HK1');
+    fireEvent.change(deductionInput, { target: { value: '1' } });
+
+    expect(screen.getByText('4/5 (6 lượt)')).toBeTruthy();
+    // (9 + 8 + 8 + 7) / 5 = 6.4
+    expect(screen.getByText('6.4')).toBeTruthy();
+    expect(screen.getByText('Thiếu 1 lượt (4/5)')).toBeTruthy();
+
+    const exportBtn = screen.getByRole('button', { name: /Xuất CSV Quy Đổi KTTX Lớp 8\/19/i });
+    fireEvent.click(exportBtn);
   });
 
   it('Chuyển sang Ôn Tập Giữa HK1 (Cũ) vẫn xem lại được dữ liệu cũ mà không lẫn Cuối HK1', () => {
