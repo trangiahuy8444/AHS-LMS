@@ -185,6 +185,78 @@
       }
     }
 
+    setLocalWithReclaim(key, value, protectedKeys = new Set()) {
+      const protectedSet = protectedKeys instanceof Set ? protectedKeys : new Set(protectedKeys || []);
+      const isProtected = (candidate) => !candidate
+        || candidate === key
+        || candidate === PRACTICE_PENDING_KEY
+        || candidate === CONFIG_KEY
+        || protectedSet.has(candidate)
+        || candidate.startsWith('ahs_exam_draft_v1:')
+        || candidate.startsWith('ahs_exam_recovery_v1:');
+
+      const tryWrite = () => {
+        localStorage.setItem(key, value);
+        if (this._memStore) this._memStore.set(key, value);
+        if (this._memFailedKeys) this._memFailedKeys.delete(key);
+        return true;
+      };
+
+      try {
+        return tryWrite();
+      } catch (err) {
+        let lastErr = err;
+        const reclaimKeys = [
+          AUDIT_LOG_KEY,
+          LIVE_KEY,
+          PROCTOR_CMD_KEY,
+          PRACTICE_QUEUE_LEDGER_KEY,
+          'asian_school_drive_sync_log_v1',
+          PRACTICE_ATTEMPTS_KEY,
+          PRACTICE_SUBMISSIONS_KEY,
+          SUBMISSIONS_KEY
+        ];
+
+        for (const evictKey of reclaimKeys) {
+          if (isProtected(evictKey)) continue;
+          try {
+            if (localStorage.getItem(evictKey) == null) continue;
+            localStorage.removeItem(evictKey);
+          } catch {
+            continue;
+          }
+          try {
+            return tryWrite();
+          } catch (retryErr) {
+            lastErr = retryErr;
+          }
+        }
+
+        if (typeof localStorage.length === 'number' && typeof localStorage.key === 'function') {
+          const oldDraftKeys = [];
+          try {
+            for (let i = 0; i < localStorage.length; i++) {
+              const k = localStorage.key(i);
+              if (k && k.startsWith('ahs_practice_draft_v1:') && !isProtected(k)) {
+                oldDraftKeys.push(k);
+              }
+            }
+          } catch { /* bỏ qua lỗi duyệt khóa */ }
+
+          for (const draftKey of oldDraftKeys) {
+            try { localStorage.removeItem(draftKey); } catch { continue; }
+            try {
+              return tryWrite();
+            } catch (retryErr) {
+              lastErr = retryErr;
+            }
+          }
+        }
+
+        throw lastErr;
+      }
+    }
+
     safeRemoveLocal(key) {
       if (this._memStore) this._memStore.delete(key);
       if (this._memFailedKeys) this._memFailedKeys.delete(key);
@@ -1809,7 +1881,7 @@
       const pending = this.getPracticePending();
       if (!pending.some(item => item.id === row.id)) {
         pending.push(row);
-        localStorage.setItem(PRACTICE_PENDING_KEY, JSON.stringify(pending));
+        this.setLocalWithReclaim(PRACTICE_PENDING_KEY, JSON.stringify(pending), new Set([PRACTICE_PENDING_KEY]));
       }
       this.flushPracticePending();
       return true;
@@ -1868,7 +1940,7 @@
       const pinned = [], recent = [];
       for (const [id, state] of ledger) (activeIds.has(id) ? pinned : recent).push([id, state.merged, state.webhook, state.at]);
       recent.sort((a, b) => b[3] - a[3]);
-      localStorage.setItem(PRACTICE_QUEUE_LEDGER_KEY, JSON.stringify([...pinned, ...recent.slice(0, 2000)]));
+      this.safeSetLocal(PRACTICE_QUEUE_LEDGER_KEY, JSON.stringify([...pinned, ...recent.slice(0, 2000)]));
     }
 
     // Trang quản trị: nhận điểm ôn tập từ hàng chờ, lưu vào bảng điểm ôn tập, đẩy lên Google Sheets, rồi xóa khỏi hàng chờ.

@@ -96,6 +96,7 @@ export async function resolveFullExamForSubmission(sub) {
 export function generateSubmissionReviewHtml(sub, options = {}) {
   if (sub?.mode === 'practice' || isRecoveredAssessment(sub)) return generatePracticeReviewHtml(sub, getCanonicalStudentName(sub), options);
   const practice = sub?.mode === 'practice';
+  const isFinalPeriod = sub?.examPeriod ? sub.examPeriod === 'final' : (String(sub?.submittedAt || '') >= '2026-12-05');
   const subGrade = Number(sub?.grade || (sub?.studentClass ? String(sub.studentClass).split('/')[0] : 8)) || 8;
   const subCode = String(sub?.examCode || '101').trim();
   const canonicalName = getCanonicalStudentName(sub);
@@ -1211,7 +1212,7 @@ export function generateSubmissionReviewHtml(sub, options = {}) {
         ${logoSrc ? `<img src="${logoSrc}" alt="Logo Trường Quốc Tế Á Châu" class="brand-logo" />` : ''}
         <div>
           <h1 class="brand-title">TRƯỜNG QUỐC TẾ Á CHÂU</h1>
-          <p class="brand-subtitle">Bộ Môn Tin Học — Cổng Ôn Tập &amp; Kiểm Tra Giữa HK1 (2026 - 2027)</p>
+          <p class="brand-subtitle">Bộ Môn Tin Học — Cổng Ôn Tập &amp; Kiểm Tra ${isFinalPeriod ? 'Cuối HK1' : 'Giữa HK1'} (2026 - 2027)</p>
         </div>
       </div>
       <button type="button" class="print-btn no-print" onclick="window.print()">🖨️ In / Lưu PDF</button>
@@ -1228,7 +1229,7 @@ export function generateSubmissionReviewHtml(sub, options = {}) {
             <h3>TRƯỜNG QUỐC TẾ Á CHÂU</h3>
             <p>BỘ MÔN TIN HỌC · XÁC NHẬN KẾT QUẢ</p>
           </div>
-          <span>${practice ? 'ÔN TẬP' : 'THI GIỮA HK1'}</span>
+          <span>${practice ? 'ÔN TẬP' : (isFinalPeriod ? 'THI CUỐI HK1' : 'THI GIỮA HK1')}</span>
         </header>
 
         <section aria-label="Thông tin học sinh" class="identity-box">

@@ -5,7 +5,7 @@ import StudentIdentity from '../components/StudentIdentity.jsx';
 import { sanitizeStudentFeedback } from '../../shared/studentFeedback.js';
 
 export default function ResultCard() {
-  const {mode,scoreResult:result}=useStudent();
+  const {mode,scoreResult:result,config}=useStudent();
   const practice=mode==='practice';
   const recovered=isRecoveredAssessment(result);
   const graded=Boolean(result.isGraded && (!recovered || (typeof result.teacherApprovedAt === 'string' && result.teacherApprovedAt.trim() && result.aiEssayProposal == null)));
@@ -16,7 +16,7 @@ export default function ResultCard() {
       <header className="result-card-heading">
         <img src={window.ASIAN_SCHOOL_LOGO_BASE64 || '../assets/logo_asian_school.png'} alt="Logo Asian School" />
         <div><h3>TRƯỜNG QUỐC TẾ Á CHÂU</h3><p>BỘ MÔN TIN HỌC · XÁC NHẬN KẾT QUẢ</p></div>
-        <span>{recovered?'BÀI ĐÁNH GIÁ PHỤC HỒI':practice?'ÔN TẬP':'THI GIỮA HK1'}</span>
+        <span>{recovered?'BÀI ĐÁNH GIÁ PHỤC HỒI':practice?'ÔN TẬP':((config?.examPeriod||'final')==='final'?'THI CUỐI HK1':'THI GIỮA HK1')}</span>
       </header>
       <StudentIdentity extraLabel={practice?'Lượt làm':'Mã đề'} extraValue={practice?result.attemptNumber||1:result.examCode||'—'}/>
       <div className="result-card-score">

@@ -9,6 +9,9 @@ import TrueFalseQuestion from '../src/student/questions/TrueFalseQuestion.jsx';
 import ExamScreen from '../src/student/screens/ExamScreen.jsx';
 import LockScreen from '../src/student/components/LockScreen.jsx';
 import ExamTimingCard from '../src/admin/config/ExamTimingCard.jsx';
+import EntryScreen from '../src/student/screens/EntryScreen.jsx';
+import StudentHeader from '../src/student/components/StudentHeader.jsx';
+import { StudentLanguageProvider } from '../src/student/StudentLanguage.jsx';
 
 afterEach(() => {
   cleanup();
@@ -193,5 +196,56 @@ describe('Ẩn nội dung đề khi bị khóa & Thông báo DevTools & Công t�
     expect(toggle.checked).toBe(true);
     fireEvent.click(toggle);
     expect(latestFeedback).toBe(false);
+  });
+});
+
+describe('Hiển thị đúng nhãn Cuối HK1 / Giữa HK1 theo cấu hình đợt thi', () => {
+  const baseStudentCtx = (examPeriod) => ({
+    grade: 8,
+    mode: 'practice',
+    examState: 'entry',
+    fullName: '',
+    studentClass: '8/19',
+    studentId: '',
+    classAccessMode: 'practice_only',
+    examPasswordInput: '',
+    showExamPassword: false,
+    isContactingServer: false,
+    config: { examPeriod, examDurationMinutes: 45 },
+    setGrade: () => {},
+    setMode: () => {},
+    setFullName: () => {},
+    setStudentClass: () => {},
+    setStudentId: () => {},
+    setExamPasswordInput: () => {},
+    setShowExamPassword: () => {},
+    showDialog: () => {},
+    handleStart: () => {}
+  });
+
+  it('Hiển thị THI CUỐI HK1 và Cuối HK1 khi examPeriod là final', () => {
+    render(
+      <StudentLanguageProvider>
+        <StudentContext.Provider value={baseStudentCtx('final')}>
+          <StudentHeader />
+          <EntryScreen />
+        </StudentContext.Provider>
+      </StudentLanguageProvider>
+    );
+    expect(screen.getByText('THI CUỐI HK1')).toBeTruthy();
+    expect(screen.getByText(/Kiểm Tra Cuối HK1/i)).toBeTruthy();
+  });
+
+  it('Hiển thị THI GIỮA HK1 và Giữa HK1 khi examPeriod là midterm', () => {
+    render(
+      <StudentLanguageProvider>
+        <StudentContext.Provider value={baseStudentCtx('midterm')}>
+          <StudentHeader />
+          <EntryScreen />
+        </StudentContext.Provider>
+      </StudentLanguageProvider>
+    );
+    expect(screen.getByText('THI GIỮA HK1')).toBeTruthy();
+    expect(screen.getByText(/Kiểm Tra Giữa HK1/i)).toBeTruthy();
   });
 });

@@ -204,14 +204,77 @@ test('toPracticeQueueRow lược bỏ maxScore: 10 để tương thích ngược
 test('Apps Script Google Drive đồng bộ sạch giữa file gốc và DriveSyncCard.jsx', () => {
   const gsPath = path.join(__dirname, '../../AHS-LMS/02_Bang_diem_va_Dong_bo/Dong_Bo_5_Sheets_Google_Apps_Script.js');
   const jsxPath = path.join(__dirname, '../src/admin/config/DriveSyncCard.jsx');
-  const gs = fs.readFileSync(gsPath, 'utf8').trim();
   const jsx = fs.readFileSync(jsxPath, 'utf8');
 
-  assert.ok(!gs.includes('pAttempts > 20'), 'Apps Script không được ép pAttempts > 20 về 1');
-  assert.ok(!gs.includes('"30 phút"'), 'Apps Script không được fallback "30 phút"');
-  assert.ok(gs.includes('Tong_Hop_On_Tap'), 'Apps Script phải có sheet Tong_Hop_On_Tap');
-  assert.ok(gs.includes('Quy_Doi_KTTX'), 'Apps Script phải có sheet Quy_Doi_KTTX');
-  assert.ok(gs.includes('MIN_VALID_PRACTICE_SECONDS = 120') && gs.includes('MAX_VALID_PRACTICE_VIOLATIONS = 2'), 'Apps Script phải lọc lượt hợp lệ >= 2 phút và <= 2 vi phạm');
-  assert.ok(gs.includes('Mã Bài Nộp') && gs.includes('Thời Lượng (giây)'), 'On_Tap_De_Cuong phải có đủ 16 cột');
-  assert.ok(jsx.includes(gs), 'DriveSyncCard.jsx phải nhúng chính xác mã Apps Script mới nhất');
+  assert.ok(!jsx.includes('pAttempts > 20'), 'DriveSyncCard không được ép pAttempts > 20 về 1');
+  assert.ok(!jsx.includes('"30 phút"'), 'DriveSyncCard không được fallback "30 phút"');
+  assert.ok(jsx.includes('Tong_Hop_On_Tap'), 'DriveSyncCard phải có sheet Tong_Hop_On_Tap');
+  assert.ok(jsx.includes('Quy_Doi_KTTX'), 'DriveSyncCard phải có sheet Quy_Doi_KTTX');
+  assert.ok(jsx.includes('MIN_VALID_PRACTICE_SECONDS = 120') && jsx.includes('MAX_VALID_PRACTICE_VIOLATIONS = 2'), 'DriveSyncCard phải lọc lượt hợp lệ >= 2 phút và <= 2 vi phạm');
+  assert.ok(jsx.includes('Mã Bài Nộp') && jsx.includes('Thời Lượng (giây)'), 'On_Tap_De_Cuong phải có đủ 16 cột');
+
+  if (fs.existsSync(gsPath)) {
+    const gs = fs.readFileSync(gsPath, 'utf8').trim();
+    assert.ok(!gs.includes('pAttempts > 20'), 'Apps Script không được ép pAttempts > 20 về 1');
+    assert.ok(!gs.includes('"30 phút"'), 'Apps Script không được fallback "30 phút"');
+    assert.ok(gs.includes('Tong_Hop_On_Tap'), 'Apps Script phải có sheet Tong_Hop_On_Tap');
+    assert.ok(gs.includes('Quy_Doi_KTTX'), 'Apps Script phải có sheet Quy_Doi_KTTX');
+    assert.ok(gs.includes('MIN_VALID_PRACTICE_SECONDS = 120') && gs.includes('MAX_VALID_PRACTICE_VIOLATIONS = 2'), 'Apps Script phải lọc lượt hợp lệ >= 2 phút và <= 2 vi phạm');
+    assert.ok(gs.includes('Mã Bài Nộp') && gs.includes('Thời Lượng (giây)'), 'On_Tap_De_Cuong phải có đủ 16 cột');
+    assert.ok(jsx.includes(gs), 'DriveSyncCard.jsx phải nhúng chính xác mã Apps Script mới nhất');
+  }
+});
+
+test('queuePracticeResult tự giải phóng cache Admin khi localStorage đầy quota nhưng bảo toàn nháp thi chính thức', () => {
+  function runQuotaHarness({ failAlways = false } = {}) {
+    const store = new Map([
+      ['asian_school_practice_attempt_details_v1', 'X'.repeat(5000)],
+      ['asian_school_audit_log_v1', 'L'.repeat(1000)],
+      ['asian_school_exam_config_v1', '{"examPeriod":"final"}'],
+      ['ahs_exam_draft_v1:demo', '{"version":1}']
+    ]);
+    const localStorage = {
+      getItem: k => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => {
+        if (k === 'asian_school_practice_pending_v1') {
+          if (failAlways || store.has('asian_school_practice_attempt_details_v1')) {
+            const err = new Error('QuotaExceededError');
+            err.name = 'QuotaExceededError';
+            throw err;
+          }
+        }
+        store.set(k, String(v));
+      },
+      removeItem: k => store.delete(k),
+      get length() { return store.size; },
+      key: idx => Array.from(store.keys())[idx] ?? null
+    };
+    const win = { AsianSchoolExamTiming: require('../src/core/exam-timing.js'), addEventListener() {} };
+    const ctx = { window: win, self: win, localStorage, console, Date, Math, Map, Set, JSON, require, setTimeout, clearTimeout };
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/normalize.js'), 'utf8'), ctx);
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/storage-service.js'), 'utf8'), ctx);
+    return { storageService: win.AsianSchoolStorage, store };
+  }
+
+  const h1 = runQuotaHarness();
+  const sampleDoc = {
+    id: 'prac_quota_1',
+    mode: 'practice',
+    grade: 8,
+    studentId: '123456',
+    fullName: 'Hoc Sinh A',
+    studentClass: '8/19',
+    score: 8,
+    finalScore: 8,
+    mcqPoints: 5.6,
+    maxScore: 10
+  };
+  assert.strictEqual(h1.storageService.queuePracticeResult(sampleDoc), true);
+  assert.strictEqual(h1.store.has('asian_school_practice_attempt_details_v1'), false, 'Phải giải phóng cache chi tiết ôn tập khi đầy quota');
+  assert.strictEqual(h1.store.has('ahs_exam_draft_v1:demo'), true, 'Không được xóa nháp thi chính thức');
+  assert.strictEqual(h1.store.has('asian_school_exam_config_v1'), true, 'Không được xóa config hệ thống');
+  assert.strictEqual(h1.storageService.getPracticePending().length, 1);
+
+  const h2 = runQuotaHarness({ failAlways: true });
+  assert.throws(() => h2.storageService.queuePracticeResult(sampleDoc), /QuotaExceededError/);
 });

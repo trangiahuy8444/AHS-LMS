@@ -26,6 +26,7 @@ export default function EntryScreen() {
   const bridgeCodes = config.bridgeCodesByClass?.[studentClass] || [];
   const assignedDuration = bridgeCodes[0] && config.codeDurations?.[`g${grade}_${bridgeCodes[0]}`];
   const examDurationMinutes = assignedDuration || getExamDurationMinutes(config);
+  const examPeriodLabel = (config?.examPeriod || 'final') === 'final' ? 'THI CUỐI HK1' : 'THI GIỮA HK1';
   const configuredCodes = config.activeCodes?.[String(grade)];
   const availableExamCodes = Array.isArray(configuredCodes)
     ? [...new Set(configuredCodes.filter(code => typeof code === 'string' && code.trim() && !config.codeDurations?.[`g${grade}_${code}`]))]
@@ -52,7 +53,7 @@ export default function EntryScreen() {
       return;
     }
     if (mode === 'practice' && classAccessMode === 'exam_only') {
-      showDialog('Ca Thi Đang Diễn Ra', `Lớp ${studentClass} hiện đang trong ca kiểm tra chính thức ${examDurationMinutes} phút!\n\nEm vui lòng chọn chế độ "THI GIỮA HK1" để làm bài.`, 'warning');
+      showDialog('Ca Thi Đang Diễn Ra', `Lớp ${studentClass} hiện đang trong ca kiểm tra chính thức ${examDurationMinutes} phút!\n\nEm vui lòng chọn chế độ "${examPeriodLabel}" để làm bài.`, 'warning');
       return;
     }
     if (classAccessMode === 'closed') {
@@ -136,7 +137,7 @@ export default function EntryScreen() {
               )}
             </button>
 
-            {/* NÚT THI GIỮA HK1 */}
+            {/* NÚT THI CHÍNH THỨC */}
             <button
               type="button"
               onClick={() => {
@@ -156,7 +157,7 @@ export default function EntryScreen() {
               }`}
             >
               <div className="flex items-center space-x-2">
-                <span className="font-bold text-sm text-red-950">THI GIỮA HK1</span>
+                <span className="font-bold text-sm text-red-950">{examPeriodLabel}</span>
               </div>
               <p className="text-xs text-slate-600 mt-1 font-medium leading-relaxed">
                 Kiểm tra {examDurationMinutes} phút, cần mật khẩu phòng thi, bảo mật chống gian lận.

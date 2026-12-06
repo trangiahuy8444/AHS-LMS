@@ -129,7 +129,8 @@ export function createStartActions(s) {
       return;
     }
     if (mode === 'practice' && currentClassAccess === 'exam_only') {
-      showDialog('Ca Thi Đang Diễn Ra', `⚠️ Lớp ${studentClass} hiện đang trong ca kiểm tra chính thức 45 phút!\n\nEm vui lòng chọn chế độ "THI GIỮA HK1" để làm bài.`, 'warning');
+      const examLabel = (config?.examPeriod || 'final') === 'final' ? 'THI CUỐI HK1' : 'THI GIỮA HK1';
+      showDialog('Ca Thi Đang Diễn Ra', `⚠️ Lớp ${studentClass} hiện đang trong ca kiểm tra chính thức 45 phút!\n\nEm vui lòng chọn chế độ "${examLabel}" để làm bài.`, 'warning');
       return;
     }
     if (currentClassAccess === 'closed') {

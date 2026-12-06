@@ -6,6 +6,7 @@ import { useStudent } from '../StudentContext.js';
 export default function StudentHeader() {
   const { t } = useStudentLanguage();
   const { mode, examState, timeLeftStr, violations, elapsedSeconds, formatElapsed, config } = useStudent();
+  const periodLabel = (config?.examPeriod || 'final') === 'final' ? 'Cuối HK1' : 'Giữa HK1';
 
   return (
     <header className="border-b bg-white border-slate-200 sticky top-0 z-30 shadow-sm backdrop-blur">
@@ -22,7 +23,7 @@ export default function StudentHeader() {
               TRƯỜNG QUỐC TẾ Á CHÂU
             </h1>
             <p className="text-[10px] sm:text-xs text-slate-500 font-semibold tracking-wide hidden sm:block truncate">
-              Bộ Môn Tin Học — Cổng Ôn Tập & Kiểm Tra Giữa HK1 (2026 - 2027)
+              Bộ Môn Tin Học — Cổng Ôn Tập & Kiểm Tra {periodLabel} (2026 - 2027)
             </p>
           </div>
         </div>
