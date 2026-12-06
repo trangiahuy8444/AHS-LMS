@@ -76,7 +76,7 @@ const MIDTERM_EXAM = {
   submittedAt: '2026-11-12T02:00:00.000Z'
 };
 
-function PrintTabHarness({ initialType = 'practice', initialPeriod = 'final', onClear, extraAttempts = [] }) {
+function PrintTabHarness({ initialType = 'practice', initialPeriod = 'final', onClear, onClearAll, extraAttempts = [] }) {
   const [printClass, setPrintClass] = useState('8/19');
   const [printType, setPrintType] = useState(initialType);
   const [printPeriod, setPrintPeriod] = useState(initialPeriod);
@@ -94,6 +94,7 @@ function PrintTabHarness({ initialType = 'practice', initialPeriod = 'final', on
     config,
     setConfig,
     handleClearPracticeClass: onClear || vi.fn(),
+    handleClearAllPracticeByPeriod: onClearAll || vi.fn(),
     handleDeletePracticeSubmission: vi.fn(),
     handleAdminConfirmScore: vi.fn(),
     handleAdminConfirmBatchScores: vi.fn(),
@@ -213,6 +214,17 @@ describe('Phân tách dữ liệu Giữa HK1 và Cuối HK1 trong PrintTab', () 
     render(<PrintTabHarness initialType="practice" initialPeriod="final" onClear={onClear} />);
     fireEvent.click(screen.getByRole('button', { name: /Xóa Ôn Tập CK1 Lớp 8\/19/i }));
     expect(onClear).toHaveBeenCalledWith('8/19', 'final');
+  });
+
+  it('Nút Xóa Toàn Bộ Ôn Tập GK1 (Cả 15 Lớp) chỉ hiện ở tab Giữa HK1 (Cũ) và gọi handleClearAllPracticeByPeriod("midterm")', () => {
+    const onClearAll = vi.fn();
+    render(<PrintTabHarness initialType="practice" initialPeriod="final" onClearAll={onClearAll} />);
+    expect(screen.queryByRole('button', { name: /Xóa Toàn Bộ Ôn Tập GK1 \(Cả 15 Lớp\)/i })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /Ôn Tập Giữa HK1 \(Cũ\)/i }));
+    const clearAllBtn = screen.getByRole('button', { name: /Xóa Toàn Bộ Ôn Tập GK1 \(Cả 15 Lớp\)/i });
+    fireEvent.click(clearAllBtn);
+    expect(onClearAll).toHaveBeenCalledWith('midterm');
   });
 
   it('Thi Cuối HK1 không lẫn bài thi Giữa HK1 cũ, còn Thi Giữa HK1 vẫn hiển thị đầy đủ', () => {

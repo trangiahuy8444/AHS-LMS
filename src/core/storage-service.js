@@ -797,6 +797,63 @@
       return { success: true, count: filtered.length };
     }
 
+    clearPracticeSubmissionsByPeriod(period = 'midterm') {
+      const targetPeriod = period === 'final' ? 'final' : 'midterm';
+      const getRowPeriod = row => {
+        if (row?.examPeriod === 'final') return 'final';
+        if (row?.examPeriod === 'midterm') return 'midterm';
+        return String(row?.submittedAt || '') >= '2026-12-05' ? 'final' : 'midterm';
+      };
+      const matchesPeriod = row => getRowPeriod(row) === targetPeriod;
+
+      const list = this.getPracticeSubmissions();
+      const filteredList = list.filter(s => !matchesPeriod(s));
+      const removedSummary = list.length - filteredList.length;
+      this.safeSetLocal(PRACTICE_SUBMISSIONS_KEY, JSON.stringify(filteredList));
+      this.notify(this.practiceSubmissionListeners, filteredList);
+
+      const attempts = this.getPracticeAttempts();
+      const filteredAttempts = attempts.filter(s => !matchesPeriod(s));
+      const removedAttempts = attempts.length - filteredAttempts.length;
+      if (removedAttempts > 0) {
+        this.safeSetLocal(PRACTICE_ATTEMPTS_KEY, JSON.stringify(filteredAttempts));
+        this.notify(this.practiceAttemptListeners, filteredAttempts);
+      }
+
+      const pending = this.getPracticePending();
+      const filteredPending = pending.filter(s => !matchesPeriod(s));
+      if (filteredPending.length !== pending.length) {
+        this.safeSetLocal(PRACTICE_PENDING_KEY, JSON.stringify(filteredPending));
+      }
+
+      if (typeof window !== 'undefined' && window.firebaseDb && typeof window.firebaseDb.collection === 'function') {
+        try {
+          window.firebaseDb.collection('practice_results').get()
+            .then(snapshot => {
+              if (!snapshot || typeof snapshot.forEach !== 'function') return;
+              snapshot.forEach(doc => {
+                const data = typeof doc.data === 'function' ? doc.data() : null;
+                if (data && matchesPeriod(data) && doc.ref && typeof doc.ref.delete === 'function') {
+                  doc.ref.delete().catch(() => {});
+                }
+              });
+            })
+            .catch(() => {});
+        } catch {
+          // ignore best-effort Firestore practice_results cleanup errors
+        }
+      }
+
+      const removedCount = removedSummary + removedAttempts;
+      const periodLabel = targetPeriod === 'final' ? 'Cuối HK1' : 'Giữa HK1';
+      this.logAudit('Xóa toàn bộ ôn tập theo đợt', `Đã xóa ${removedCount} bản ghi ôn tập ${periodLabel} trên toàn bộ các lớp`);
+      return {
+        success: true,
+        removedCount,
+        remainingCount: filteredList.length + filteredAttempts.length
+      };
+    }
+
     onPracticeSubmissionChange(cb) {
       this.practiceSubmissionListeners.push(cb);
       return () => {

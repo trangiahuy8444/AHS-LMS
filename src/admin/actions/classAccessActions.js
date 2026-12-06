@@ -219,6 +219,24 @@ export function createClassAccessActions(s) {
     );
   };
 
+  const handleClearAllPracticeByPeriod = (period = 'midterm') => {
+    const targetPeriod = period === 'final' ? 'final' : 'midterm';
+    const periodLabel = targetPeriod === 'final' ? 'Cuối HK1' : 'Giữa HK1';
+    showDialog(
+      `Xóa Toàn Bộ Ôn Tập ${periodLabel} (15 Lớp) 🧹`,
+      `Thầy có chắc chắn muốn XÓA TOÀN BỘ dữ liệu ôn tập ${periodLabel} của TẤT CẢ 15 lớp không?\n\n• Chỉ xóa bài ôn tập ${periodLabel}.\n• Giữ nguyên 100% bài Thi ${periodLabel} chính thức và Ôn tập đợt khác.`,
+      'warning',
+      () => {
+        if (window.AsianSchoolStorage && window.AsianSchoolStorage.clearPracticeSubmissionsByPeriod) {
+          const res = window.AsianSchoolStorage.clearPracticeSubmissionsByPeriod(targetPeriod);
+          if (setPracticeSubs) setPracticeSubs(window.AsianSchoolStorage.getPracticeSubmissions());
+          if (setPracticeAttempts && window.AsianSchoolStorage.getPracticeAttempts) setPracticeAttempts(window.AsianSchoolStorage.getPracticeAttempts());
+          showToast(`Đã xóa ${res?.removedCount || 0} bản ghi ôn tập ${periodLabel} của toàn trường!`, 'success', `Dọn Ôn Tập ${periodLabel}`);
+        }
+      }
+    );
+  };
+
   const handleDeletePracticeSubmission = (subId, studentName) => {
     const displayName = (studentName && studentName !== 'undefined') ? studentName : 'lượt ôn tập này';
     showDialog(
@@ -246,6 +264,7 @@ export function createClassAccessActions(s) {
     handleDeleteSubmission,
     handleResetStudentAttempt,
     handleClearPracticeClass,
+    handleClearAllPracticeByPeriod,
     handleDeletePracticeSubmission,
     handleSetClassReviewMode,
     handleSetGradeReviewMode,

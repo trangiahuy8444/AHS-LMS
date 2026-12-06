@@ -15,6 +15,7 @@ export default function PrintTab() {
     practiceSubs,
     practiceAttempts = [],
     handleClearPracticeClass,
+    handleClearAllPracticeByPeriod,
     handleDeletePracticeSubmission,
     handleAdminConfirmScore,
     handleAdminConfirmBatchScores,
@@ -409,6 +410,17 @@ export default function PrintTab() {
             >
               <span>🗑️</span>
               <span>Xóa Ôn Tập {activePeriod === 'final' ? 'CK1' : 'GK1'} Lớp {printClass}</span>
+            </button>
+          )}
+          {printType === 'practice' && activePeriod === 'midterm' && handleClearAllPracticeByPeriod && (
+            <button
+              type="button"
+              onClick={() => handleClearAllPracticeByPeriod('midterm')}
+              className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs rounded-xl shadow transition flex items-center space-x-1.5"
+              title="Xóa toàn bộ dữ liệu ôn tập Giữa HK1 của tất cả 15 lớp (không xóa bài Thi Giữa HK1 và Ôn tập Cuối HK1)"
+            >
+              <span>🧹</span>
+              <span>Xóa Toàn Bộ Ôn Tập GK1 (Cả 15 Lớp)</span>
             </button>
           )}
           <button

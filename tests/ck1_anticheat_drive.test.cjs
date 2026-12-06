@@ -376,3 +376,60 @@ test('syncAllToGoogleDrive gửi đủ tất cả 5 lượt làm bài cá nhân 
     assert.strictEqual('answers' in item, false, 'Gói sync_all phải lược bỏ answers nặng');
   });
 });
+
+test('clearPracticeSubmissionsByPeriod("midterm") xóa sạch ôn tập GK1 nhiều lớp và giữ nguyên ôn tập CK1 + bài thi chính thức', () => {
+  const store = new Map();
+  const localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k)
+  };
+  const deletedCloudIds = [];
+  const fakeDb = {
+    collection: (name) => ({
+      get: async () => ({
+        forEach: (cb) => {
+          if (name !== 'practice_results') return;
+          cb({
+            id: 'q_gk1',
+            data: () => ({ id: 'q_gk1', studentClass: '8/19', submittedAt: '2026-11-11T02:00:00Z' }),
+            ref: { delete: async () => { deletedCloudIds.push('q_gk1'); } }
+          });
+          cb({
+            id: 'q_ck1',
+            data: () => ({ id: 'q_ck1', studentClass: '9/20', submittedAt: '2026-12-06T10:00:00Z' }),
+            ref: { delete: async () => { deletedCloudIds.push('q_ck1'); } }
+          });
+        }
+      })
+    })
+  };
+  const win = { AsianSchoolExamTiming: require('../src/core/exam-timing.js'), firebaseDb: fakeDb, addEventListener() {} };
+  const ctx = { window: win, self: win, localStorage, console, Date, Math, Map, Set, JSON, require, setTimeout, clearTimeout };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/normalize.js'), 'utf8'), ctx);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/storage-service.js'), 'utf8'), ctx);
+  const svc = win.AsianSchoolStorage;
+
+  // Nạp bài thi chính thức GK1 + ôn tập GK1 ở 3 lớp + ôn tập CK1
+  store.set('asian_school_submissions_v1', JSON.stringify([
+    { id: 'exam_gk1_1', mode: 'exam', grade: 8, studentClass: '8/19', studentId: '819001', submittedAt: '2026-11-12T02:00:00Z' }
+  ]));
+  store.set('asian_school_practice_submissions_v1', JSON.stringify([
+    { id: 'gk1_819', mode: 'practice', grade: 8, studentClass: '8/19', studentId: '819001', submittedAt: '2026-11-10T02:00:00Z' },
+    { id: 'gk1_920', mode: 'practice', grade: 9, studentClass: '9/20', studentId: '920001', submittedAt: '2026-11-11T02:00:00Z' },
+    { id: 'ck1_1014', mode: 'practice', grade: 10, studentClass: '10/14', studentId: '1014001', submittedAt: '2026-12-06T03:00:00Z' }
+  ]));
+  store.set('asian_school_practice_attempt_details_v1', JSON.stringify([
+    { id: 'gk1_att_1014', mode: 'practice', grade: 10, studentClass: '10/14', studentId: '1014002', submittedAt: '2026-11-12T04:00:00Z' },
+    { id: 'ck1_att_920', mode: 'practice', grade: 9, studentClass: '9/20', studentId: '1111', submittedAt: '2026-12-06T10:00:00Z' }
+  ]));
+
+  const res = svc.clearPracticeSubmissionsByPeriod('midterm');
+  assert.strictEqual(res.success, true);
+  assert.strictEqual(res.removedCount, 3);
+  assert.strictEqual(res.remainingCount, 2);
+
+  assert.deepStrictEqual(svc.getPracticeSubmissions().map(s => s.id), ['ck1_1014']);
+  assert.deepStrictEqual(svc.getPracticeAttempts().map(s => s.id), ['ck1_att_920']);
+  assert.strictEqual(svc.getSubmissions().length, 1, 'Bài thi chính thức GK1 phải được giữ nguyên 100%');
+});
