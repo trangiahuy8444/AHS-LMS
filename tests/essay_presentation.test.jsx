@@ -1,5 +1,8 @@
+import { createRequire } from 'node:module';
 import { expect, it } from 'vitest';
 import { essayPresentation } from '../src/shared/essayPresentation.js';
+
+const require = createRequire(import.meta.url);
 
 it('preserves unsplit questions when requirements are absent, single, or ambiguous', () => {
   for (const question of [
@@ -27,4 +30,30 @@ it('accepts the text alias without adding answers or mutating the source', () =>
   const source = Object.freeze({text:'Tình huống. a) Ý đầu. b) Ý cuối.', rubric:'Barem riêng'});
   expect(essayPresentation(source)).toEqual({stem:'Tình huống.',subItems:[{letter:'a',text:'Ý đầu.'},{letter:'b',text:'Ý cuối.'}]});
   expect(essayPresentation()).toEqual({stem:'',subItems:[]});
+});
+
+it('preserves Vietnamese sentence containing "Sở Giáo dục và Đào tạo" while still stripping leaked uppercase headers', () => {
+  const g9Text = 'Em tìm được ba nguồn thông tin về điểm chuẩn của trường THPT A: (1) trang web Sở Giáo dục và Đào tạo năm nay; (2) bài đăng trên diễn đàn phụ huynh năm 2021; (3) trang của một trung tâm luyện thi.';
+  const res = essayPresentation({
+    context: g9Text,
+    subItems: [{ letter: 'a', text: 'Trang web của Sở Giáo dục và Đào tạo có độ tin cậy cao nhất.' }]
+  });
+  expect(res.stem).toBe(g9Text);
+  expect(res.subItems[0].text).toBe('Trang web của Sở Giáo dục và Đào tạo có độ tin cậy cao nhất.');
+
+  const leaked = essayPresentation({
+    context: 'Nội dung câu hỏi cuối.\nSỞ GIÁO DỤC VÀ ĐÀO TẠO TP. HỒ CHÍ MINH TRƯỜNG QUỐC TẾ Á CHÂU'
+  });
+  expect(leaked.stem).toBe('Nội dung câu hỏi cuối.');
+});
+
+it('preserves 100% context and subItems of all CK1 practice essays across grades 8, 9, and 10', () => {
+  for (const grade of [8, 9, 10]) {
+    const bank = require(`../data/questions_grade${grade}.js`);
+    for (const eq of bank.practiceEssayQuestions) {
+      const rendered = essayPresentation(eq);
+      expect(rendered.stem).toBe(eq.context.trim());
+      expect(rendered.subItems).toEqual(eq.subItems);
+    }
+  }
 });

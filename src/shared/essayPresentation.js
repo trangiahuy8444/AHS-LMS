@@ -1,4 +1,4 @@
-const HEADER_LEAK_REGEX = /\s*SỞ GIÁO DỤC VÀ ĐÀO TẠO.*$/i;
+const HEADER_LEAK_REGEX = /\s*SỞ GIÁO DỤC VÀ ĐÀO TẠO\s+(?:TP\.?\s*HỒ CHÍ MINH|THÀNH PHỐ|TRƯỜNG).*$/;
 
 function cleanText(text) {
   if (typeof text !== 'string') return text;
