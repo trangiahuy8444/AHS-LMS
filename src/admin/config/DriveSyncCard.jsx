@@ -6,7 +6,8 @@ import DriveArchiveStatusCard from './DriveArchiveStatusCard.jsx';
 export default function DriveSyncCard() {
   const { googleDriveUrl, setGoogleDriveUrl, googleDriveToken, setGoogleDriveToken, isSyncingDrive,
     driveSyncNotice, isTestingDrive, driveTestMessage, showAppsScriptGuide, setShowAppsScriptGuide,
-    handleSaveGoogleDriveUrl, handleTestGoogleDrive, handleSyncAllGoogleDrive } = useAdmin();
+    practiceSyncStatus = {}, handleSaveGoogleDriveUrl, handleTestGoogleDrive,
+    handleSyncAllGoogleDrive, handleRetryPracticeSync } = useAdmin();
 
   return (
     <div className="bg-white p-6 rounded-3xl border-2 border-slate-200/80 shadow-sm space-y-4">
@@ -81,6 +82,23 @@ export default function DriveSyncCard() {
           </div>
         )}
 
+        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2">
+          <div className="text-slate-700 font-semibold">
+            Hàng chờ ôn tập trên máy chủ: <strong className="text-blue-900">{practiceSyncStatus.totalInQueue || 0} lượt</strong> • Đã đẩy Sheets: <strong className="text-emerald-700">{practiceSyncStatus.syncedCount || 0}</strong> • Chờ/Lỗi: <strong className={practiceSyncStatus.pendingCount > 0 ? 'text-rose-700' : 'text-slate-600'}>{practiceSyncStatus.pendingCount || 0}</strong>
+          </div>
+          {practiceSyncStatus.lastSyncedAt && (
+            <span className="text-[11px] text-slate-500 font-mono-code">
+              Đẩy gần nhất: {new Date(practiceSyncStatus.lastSyncedAt).toLocaleTimeString('vi-VN', { hour12: false })}
+            </span>
+          )}
+        </div>
+
+        {practiceSyncStatus.lastError && (
+          <div role="alert" className="p-3 bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold rounded-xl">
+            ⚠️ Hàng chờ Google Sheets báo lỗi: {practiceSyncStatus.lastError}
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-3 pt-1">
           <button
             type="button"
@@ -92,6 +110,18 @@ export default function DriveSyncCard() {
             <span>{isSyncingDrive ? 'Đang Sao Lưu Lên Drive...' : 'Đồng Bộ Toàn Bộ Dữ Liệu Lên Google Drive Ngay'}</span>
           </button>
 
+          {handleRetryPracticeSync && (
+            <button
+              type="button"
+              onClick={handleRetryPracticeSync}
+              disabled={isSyncingDrive}
+              className="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs rounded-xl shadow transition flex items-center space-x-1.5"
+            >
+              <span>🔄</span>
+              <span>Đẩy Hàng Chờ Ôn Tập Lên Sheets</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setShowAppsScriptGuide(!showAppsScriptGuide)}
@@ -102,7 +132,13 @@ export default function DriveSyncCard() {
         </div>
 
         {driveSyncNotice && (
-          <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold rounded-xl">
+          <div className={`p-3 border text-xs font-bold rounded-xl ${
+            driveSyncNotice.startsWith('⚠️')
+              ? 'bg-rose-50 border-rose-300 text-rose-800'
+              : (driveSyncNotice.startsWith('ℹ️')
+                  ? 'bg-blue-50 border-blue-300 text-blue-800'
+                  : 'bg-emerald-50 border-emerald-300 text-emerald-800')
+          }`}>
             {driveSyncNotice}
           </div>
         )}

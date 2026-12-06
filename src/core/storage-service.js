@@ -142,6 +142,8 @@
       this.liveListeners = [];
       this.configListeners = [];
       this.cmdListeners = [];
+      this.practiceSyncListeners = [];
+      this._practiceSyncStatus = { totalInQueue: 0, syncedCount: 0, pendingCount: 0, hasWebhook: false, lastSyncedAt: null, lastError: '' };
       this.practiceSessionMap = new Map(); // Bộ nhớ phiên ôn tập tạm theo mã LMS (fallback khi không có sessionStorage)
       this._memStore = new Map();
       this._memFailedKeys = new Set();
@@ -291,7 +293,12 @@
     }
 
     saveConfig(newConfig) {
-      const merged = { ...this.getConfig(), ...newConfig };
+      const prevCfg = this.getConfig();
+      const prevUrl = (prevCfg.googleDriveWebhookUrl || '').trim();
+      const prevToken = (prevCfg.googleDriveWebhookToken || '').trim();
+      const merged = { ...prevCfg, ...newConfig };
+      const nextUrl = (merged.googleDriveWebhookUrl || '').trim();
+      const nextToken = (merged.googleDriveWebhookToken || '').trim();
       this.safeSetLocal(CONFIG_KEY, JSON.stringify(merged));
       this.notify(this.configListeners, merged);
 
@@ -324,7 +331,33 @@
         } catch (e) { /* local fallback */ }
       }
 
+      if (nextUrl !== prevUrl || nextToken !== prevToken) {
+        if (nextUrl !== prevUrl) {
+          this._practiceQueueLedger = this._practiceQueueLedger || this.readPracticeQueueLedger();
+          for (const [, state] of this._practiceQueueLedger) state.webhook = false;
+          if (this._practiceQueueActiveIds) this.savePracticeQueueLedger(this._practiceQueueLedger, this._practiceQueueActiveIds);
+          if (this._practiceQueueSeen) this._practiceQueueSeen.clear();
+        }
+      }
+
       return merged;
+    }
+
+    getPracticeSyncStatus() {
+      return { ...(this._practiceSyncStatus || { totalInQueue: 0, syncedCount: 0, pendingCount: 0, hasWebhook: false, lastSyncedAt: null, lastError: '' }) };
+    }
+
+    onPracticeSyncStatusChange(cb) {
+      this.practiceSyncListeners = this.practiceSyncListeners || [];
+      this.practiceSyncListeners.push(cb);
+      return () => {
+        this.practiceSyncListeners = this.practiceSyncListeners.filter(f => f !== cb);
+      };
+    }
+
+    _emitPracticeSyncStatus(patch) {
+      this._practiceSyncStatus = { ...this.getPracticeSyncStatus(), ...patch };
+      this.notify(this.practiceSyncListeners || [], this.getPracticeSyncStatus());
     }
 
     onConfigChange(cb) {
@@ -1973,19 +2006,24 @@
 
     // Trang quản trị: nhận điểm ôn tập từ hàng chờ, lưu vào bảng điểm ôn tập, đẩy lên Google Sheets, rồi xóa khỏi hàng chờ.
     // Chưa cấu hình webhook thì giữ nguyên hàng chờ để đẩy sau. Trả về số dòng đã đẩy.
-    async processPracticeQueue(rows, deleteRow) {
+    async processPracticeQueue(rows, deleteRow, options = {}) {
       const cfg = this.getConfig();
       const hasWebhook = (cfg.googleDriveWebhookUrl || '').trim().startsWith('http');
+      const forceResend = Boolean(options && options.forceResend);
+      const list = Array.isArray(rows) ? rows.filter(row => row && row.id) : [];
+      this._lastPracticeQueue = { rows: list, deleteRow };
       this._practiceQueueSeen = this._practiceQueueSeen || new Set();
       this._practiceQueueInFlight = this._practiceQueueInFlight || new Set();
       this._practiceQueueRemoved = this._practiceQueueRemoved || new Set();
       const known = new Set(this.getPracticeSubmissions().flatMap(s => [s.id, s._queueId, s.submittedAt]).filter(Boolean));
       this._practiceQueueLedger = this._practiceQueueLedger || this.readPracticeQueueLedger();
       const ledger = this._practiceQueueLedger;
-      this._practiceQueueActiveIds = new Set((rows || []).filter(row => row && row.id).map(row => row.id));
+      this._practiceQueueActiveIds = new Set(list.map(row => row.id));
       let pushed = 0;
-      for (const row of rows || []) {
-        if (!row || !row.id || this._practiceQueueRemoved.has(row.id)) continue;
+      let syncedCount = 0;
+      let lastError = '';
+      for (const row of list) {
+        if (this._practiceQueueRemoved.has(row.id)) continue;
         this.savePracticeAttempt({ ...row, mode: 'practice' });
         const processed = ledger.get(row.id) || { merged: false, webhook: false, at: Date.now() };
         if (!processed.merged) {
@@ -2002,12 +2040,13 @@
         }
         if (!hasWebhook) continue;
         if (this._practiceQueueInFlight.has(row.id)) continue;
-        const alreadyPushed = processed.webhook || this._practiceQueueSeen.has(row.id);
+        const alreadyPushed = !forceResend && (processed.webhook || this._practiceQueueSeen.has(row.id));
         this._practiceQueueInFlight.add(row.id);
         let res;
         try { res = alreadyPushed ? { success: true } : await this.syncRowToGoogleDrive(row); }
         finally { this._practiceQueueInFlight.delete(row.id); }
         if (res && res.success) {
+          syncedCount++;
           this._practiceQueueSeen.add(row.id);
           if (!processed.webhook) {
             processed.webhook = true;
@@ -2033,10 +2072,32 @@
           }
         } else {
           this._practiceQueueSeen.delete(row.id);
+          lastError = (res && res.error) || lastError || 'Không gửi được dữ liệu sang Google Sheets.';
         }
       }
       this.savePracticeQueueLedger(ledger, this._practiceQueueActiveIds);
+      const totalInQueue = list.length;
+      const pendingCount = Math.max(0, totalInQueue - syncedCount);
+      if (!hasWebhook && totalInQueue > 0 && !lastError) {
+        lastError = 'Chưa cấu hình URL Webhook Google Apps Script (hoặc đang chờ nạp từ máy chủ).';
+      }
+      this._emitPracticeSyncStatus({
+        totalInQueue,
+        syncedCount,
+        pendingCount,
+        hasWebhook,
+        ...(pushed > 0 ? { lastSyncedAt: new Date().toISOString() } : {}),
+        lastError
+      });
       return pushed;
+    }
+
+    async retryPracticeQueueSync({ forceResend = false } = {}) {
+      if (!this._lastPracticeQueue || !Array.isArray(this._lastPracticeQueue.rows) || this._lastPracticeQueue.rows.length === 0) {
+        return { pushed: 0, emptyQueue: true, ...this.getPracticeSyncStatus() };
+      }
+      const pushed = await this.processPracticeQueue(this._lastPracticeQueue.rows, this._lastPracticeQueue.deleteRow, { forceResend });
+      return { pushed, emptyQueue: false, ...this.getPracticeSyncStatus() };
     }
 
     async syncAllToGoogleDrive() {
@@ -2048,9 +2109,26 @@
 
       const all = this.getSubmissions();
       const examSubs = all.filter(s => s.mode === 'exam');
-      const practiceSubs = this.getPracticeSubmissions().map(p => {
-        const attempts = Math.max(1, Number(p.attemptNumber) || Number(p.totalAttempts) || 1);
-        const totalAttempts = Math.max(attempts, Number(p.totalAttempts) || attempts);
+      const attempts = typeof this.getPracticeAttempts === 'function' ? this.getPracticeAttempts() : [];
+      const summaries = this.getPracticeSubmissions();
+      const mergedPractice = [];
+      const seenIds = new Set();
+      const seenSigs = new Set();
+      const sigOf = (p) => `${Number(p?.grade) || ''}|${String(p?.studentClass || '').trim()}|${String(p?.studentId || p?.studentCode || '').trim()}|${String(p?.submittedAt || '').trim()}`;
+      for (const p of [...attempts, ...summaries]) {
+        if (!p) continue;
+        const pid = String(p.id || p._queueId || '').trim();
+        const sig = sigOf(p);
+        if ((pid && seenIds.has(pid)) || (p.submittedAt && seenSigs.has(sig))) continue;
+        if (pid) seenIds.add(pid);
+        if (p.submittedAt) seenSigs.add(sig);
+        mergedPractice.push(p);
+      }
+      mergedPractice.sort((a, b) => String(a.submittedAt || '').localeCompare(String(b.submittedAt || '')));
+
+      const practiceSubs = mergedPractice.map(p => {
+        const attemptsCount = Math.max(1, Number(p.attemptNumber) || Number(p.totalAttempts) || 1);
+        const totalAttempts = Math.max(attemptsCount, Number(p.totalAttempts) || attemptsCount);
         const rawMcq = p.mcqPoints !== undefined ? Number(p.mcqPoints) : 0;
         const tfPts = Number(p.tfPoints || 0);
         const rawScore = p.finalScore !== undefined ? Number(p.finalScore) : Number(p.score || 0);
@@ -2066,10 +2144,11 @@
         const startedAt = Number.isFinite(Number(p.startedAtMs))
           ? new Date(Number(p.startedAtMs)).toISOString()
           : (p.startedAt || '');
+        const { practiceSet: _omitSet, answers: _omitAns, ...lightRow } = p;
         return {
-          ...p,
+          ...lightRow,
           id: p.id || '',
-          attemptNumber: attempts,
+          attemptNumber: attemptsCount,
           totalAttempts,
           mcqPoints: mcq,
           tfPoints: tfPts,
@@ -2098,7 +2177,7 @@
 
         const res = await this.postToWebhook(url, payload);
         if (!res.success) return { success: false, error: res.error };
-        this.logAudit('Đồng bộ Google Drive', `Đã đồng bộ toàn bộ 5 tab và sao lưu ${examSubs.length} bài thi lên Google Drive (${(res.data && res.data.file) || 'tệp JSON'})`);
+        this.logAudit('Đồng bộ Google Drive', `Đã đồng bộ toàn bộ 7 tab (${examSubs.length} bài thi, ${practiceSubs.length} lượt ôn tập) lên Google Drive (${(res.data && res.data.file) || 'tệp JSON'})`);
         return { success: true, count: examSubs.length, practiceCount: practiceSubs.length };
       } catch (err) {
         return { success: false, error: err.message };

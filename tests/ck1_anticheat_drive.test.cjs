@@ -278,3 +278,101 @@ test('queuePracticeResult tự giải phóng cache Admin khi localStorage đầy
   const h2 = runQuotaHarness({ failAlways: true });
   assert.throws(() => h2.storageService.queuePracticeResult(sampleDoc), /QuotaExceededError/);
 });
+
+test('processPracticeQueue tự động đẩy lại ngay khi nạp URL Webhook và báo lỗi rõ nếu Webhook từ chối', async () => {
+  const store = new Map();
+  const localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k)
+  };
+  const win = { AsianSchoolExamTiming: require('../src/core/exam-timing.js'), addEventListener() {} };
+  const ctx = { window: win, self: win, localStorage, console, Date, Math, Map, Set, JSON, require, setTimeout, clearTimeout };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/normalize.js'), 'utf8'), ctx);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/storage-service.js'), 'utf8'), ctx);
+  const svc = win.AsianSchoolStorage;
+
+  const sentIds = [];
+  let shouldFail = false;
+  svc.postToWebhook = async (_url, payload) => {
+    if (shouldFail) return { success: false, error: 'Token không hợp lệ' };
+    sentIds.push(payload.submission.id);
+    return { success: true, data: { success: true } };
+  };
+
+  const rows = [
+    { id: 'q_race_1', mode: 'practice', grade: 9, studentClass: '9/20', studentId: '1111', fullName: 'Test9', score: 8, finalScore: 8, submittedAt: '2026-12-06T10:00:00Z' },
+    { id: 'q_race_2', mode: 'practice', grade: 9, studentClass: '9/20', studentId: '1111', fullName: 'Test9', score: 9, finalScore: 9, submittedAt: '2026-12-06T10:05:00Z' }
+  ];
+
+  // 1. Hàng chờ đến trước khi Webhook nạp xong
+  const pushedBefore = await svc.processPracticeQueue(rows);
+  assert.strictEqual(pushedBefore, 0);
+  assert.strictEqual(svc.getPracticeSyncStatus().hasWebhook, false);
+  assert.strictEqual(svc.getPracticeSyncStatus().pendingCount, 2);
+
+  // 2. Nạp URL Webhook (mô phỏng listener exam_secrets/drive chạy sau practice_results) -> retry đẩy đủ 2 dòng
+  svc.saveConfig({ googleDriveWebhookUrl: 'https://script.google.com/macros/s/test/exec' });
+  const retryRes = await svc.retryPracticeQueueSync();
+  assert.strictEqual(retryRes.pushed, 2);
+  assert.deepStrictEqual(sentIds, ['q_race_1', 'q_race_2']);
+  assert.strictEqual(svc.getPracticeSyncStatus().syncedCount, 2);
+  assert.strictEqual(svc.getPracticeSyncStatus().pendingCount, 0);
+
+  // 3. Nếu Webhook trả lỗi -> không nuốt im lặng, ghi nhận rõ vào lastError
+  shouldFail = true;
+  await svc.retryPracticeQueueSync({ forceResend: true });
+  const errStatus = svc.getPracticeSyncStatus();
+  assert.ok(errStatus.lastError.includes('Token không hợp lệ'), 'Phải giữ thông báo lỗi từ Webhook');
+  assert.strictEqual(errStatus.pendingCount, 2);
+});
+
+test('syncAllToGoogleDrive gửi đủ tất cả 5 lượt làm bài cá nhân trong practiceAttempts và lược bỏ practiceSet/answers', async () => {
+  const store = new Map();
+  const localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k)
+  };
+  const win = { AsianSchoolExamTiming: require('../src/core/exam-timing.js'), addEventListener() {} };
+  const ctx = { window: win, self: win, localStorage, console, Date, Math, Map, Set, JSON, require, setTimeout, clearTimeout };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/normalize.js'), 'utf8'), ctx);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/storage-service.js'), 'utf8'), ctx);
+  const svc = win.AsianSchoolStorage;
+
+  let captured = null;
+  svc.saveConfig({ googleDriveWebhookUrl: 'https://script.google.com/macros/s/test/exec' });
+  svc.postToWebhook = async (_url, payload) => {
+    captured = payload;
+    return { success: true, data: { file: 'ok.json' } };
+  };
+
+  for (let i = 1; i <= 5; i++) {
+    svc.savePracticeSubmission({
+      id: `test9_attempt_${i}`,
+      mode: 'practice',
+      grade: 9,
+      studentClass: '9/20',
+      studentId: '1111',
+      fullName: 'Test9',
+      attemptNumber: i,
+      score: 5 + i,
+      finalScore: 5 + i,
+      mcqPoints: 3.5 + i * 0.5,
+      maxScore: 10,
+      durationSeconds: 180 + i * 10,
+      submittedAt: `2026-12-06T10:0${i}:00Z`,
+      answers: { mcq: { 1: 0 }, tf: {}, essay: { 1: 'abc' } },
+      practiceSet: { mcqQuestions: [{ id: 1, question: 'Q', options: ['A'], correctAnswer: 0 }], tfQuestions: [], essayQuestions: [] }
+    });
+  }
+
+  const res = await svc.syncAllToGoogleDrive();
+  assert.strictEqual(res.success, true);
+  assert.strictEqual(res.practiceCount, 5);
+  assert.strictEqual(captured.practiceSubmissions.length, 5, 'Phải gửi đủ 5 lượt cá nhân lên Sheets thay vì gộp thành 1 dòng');
+  captured.practiceSubmissions.forEach(item => {
+    assert.strictEqual('practiceSet' in item, false, 'Gói sync_all phải lược bỏ practiceSet nặng');
+    assert.strictEqual('answers' in item, false, 'Gói sync_all phải lược bỏ answers nặng');
+  });
+});

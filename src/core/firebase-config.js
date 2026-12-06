@@ -411,6 +411,8 @@
       (doc) => {
         if (!doc || !doc.exists || !storage) return;
         const d = doc.data();
+        const prevUrl = (storage.getConfig().googleDriveWebhookUrl || '').trim();
+        const nextUrl = (d.googleDriveWebhookUrl || '').trim();
         const merged = {
           ...storage.getConfig(),
           googleDriveWebhookUrl: d.googleDriveWebhookUrl || '',
@@ -418,6 +420,9 @@
         };
         saveLocalSafe(storage, 'asian_school_exam_config_v1', JSON.stringify(merged));
         storage.notify(storage.configListeners, merged);
+        if (nextUrl.startsWith('http') && typeof storage.retryPracticeQueueSync === 'function') {
+          storage.retryPracticeQueueSync({ forceResend: Boolean(prevUrl && prevUrl !== nextUrl) });
+        }
       },
       (error) => console.warn('[Firestore] Lắng nghe exam_secrets/drive thất bại:', error.message)
     );

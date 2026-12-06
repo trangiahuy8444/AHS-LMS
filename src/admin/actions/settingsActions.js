@@ -36,13 +36,18 @@ export function createSettingsActions(s) {
 
   const handleSaveGoogleDriveUrl = (e) => {
     if (e && e.preventDefault) e.preventDefault();
+    const prevUrl = (window.AsianSchoolStorage.getConfig().googleDriveWebhookUrl || '').trim();
+    const nextUrl = googleDriveUrl.trim();
     window.AsianSchoolStorage.saveConfig({
-      googleDriveWebhookUrl: googleDriveUrl.trim(),
+      googleDriveWebhookUrl: nextUrl,
       googleDriveWebhookToken: googleDriveToken.trim()
     });
     setConfig(window.AsianSchoolStorage.getConfig());
     setConfigSavedNotice('Đã lưu cấu hình Google Drive Webhook thành công!');
     setTimeout(() => setConfigSavedNotice(''), 3000);
+    if (nextUrl.startsWith('http') && typeof window.AsianSchoolStorage.retryPracticeQueueSync === 'function') {
+      window.AsianSchoolStorage.retryPracticeQueueSync({ forceResend: prevUrl !== nextUrl });
+    }
   };
 
   const handleTestGoogleDrive = async () => {
@@ -78,12 +83,33 @@ export function createSettingsActions(s) {
     const res = await window.AsianSchoolStorage.syncAllToGoogleDrive();
     setIsSyncingDrive(false);
     if (res.success) {
-      setDriveSyncNotice(`✅ ĐÃ SAO LƯU THÀNH CÔNG ${res.count} BÀI THI LÊN GOOGLE DRIVE!`);
+      setDriveSyncNotice(`✅ ĐÃ ĐỒNG BỘ THÀNH CÔNG ${res.count || 0} BÀI THI & ${res.practiceCount || 0} LƯỢT ÔN TẬP LÊN GOOGLE SHEETS!`);
       setHasDownloadedBackup(true);
     } else {
       setDriveSyncNotice(`⚠️ Lỗi đồng bộ: ${res.error}`);
     }
-    setTimeout(() => setDriveSyncNotice(''), 6000);
+    setTimeout(() => setDriveSyncNotice(''), 8000);
+  };
+
+  const handleRetryPracticeSync = async () => {
+    if (!googleDriveUrl.trim()) {
+      showDialog('Thiếu URL Webhook', 'Vui lòng nhập URL Webhook Google Drive trước khi đẩy hàng chờ ôn tập!', 'warning');
+      return;
+    }
+    setIsSyncingDrive(true);
+    setDriveSyncNotice('Đang đẩy các lượt ôn tập trong hàng chờ lên Google Sheets...');
+    const res = window.AsianSchoolStorage?.retryPracticeQueueSync
+      ? await window.AsianSchoolStorage.retryPracticeQueueSync({ forceResend: true })
+      : { pushed: 0, emptyQueue: true };
+    setIsSyncingDrive(false);
+    if (res.lastError) {
+      setDriveSyncNotice(`⚠️ Lỗi đẩy hàng chờ ôn tập: ${res.lastError}`);
+    } else if (res.emptyQueue) {
+      setDriveSyncNotice('ℹ️ Hàng chờ máy chủ hiện đang trống (0 lượt chờ). Nếu muốn đẩy lại lịch sử lưu trên máy, thầy bấm "Đồng Bộ Toàn Bộ Dữ Liệu Lên Google Drive Ngay".');
+    } else {
+      setDriveSyncNotice(`✅ Đã đẩy ${res.pushed || 0} lượt ôn tập lên Google Sheets (Tổng hàng chờ: ${res.totalInQueue || 0}, Đã đồng bộ: ${res.syncedCount || 0}).`);
+    }
+    setTimeout(() => setDriveSyncNotice(''), 8000);
   };
 
   const handlePurgeExamData = () => {
@@ -112,5 +138,5 @@ export function createSettingsActions(s) {
     showDialog('✅ Đã Dọn Dẹp Kỳ Thi Thành Công', `Đã xóa an toàn ${res.deletedCount} bài thi cũ sau khi sao lưu đầy đủ.\nHệ thống đã sẵn sàng cho đợt thi mới!`, 'success');
   };
 
-  return { handleSaveExamConfig, handleSaveGoogleDriveUrl, handleTestGoogleDrive, handleSyncAllGoogleDrive, handlePurgeExamData };
+  return { handleSaveExamConfig, handleSaveGoogleDriveUrl, handleTestGoogleDrive, handleSyncAllGoogleDrive, handleRetryPracticeSync, handlePurgeExamData };
 }

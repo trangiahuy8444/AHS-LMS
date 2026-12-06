@@ -77,6 +77,11 @@ export function useAdminController() {
 
   // Cloud Sync State
   const [cloudStatus, setCloudStatus] = useState(window.AsianSchoolCloudSyncStatus || { connected: false });
+  const [practiceSyncStatus, setPracticeSyncStatus] = useState(() => (
+    typeof window !== 'undefined' && window.AsianSchoolStorage?.getPracticeSyncStatus
+      ? window.AsianSchoolStorage.getPracticeSyncStatus()
+      : { totalInQueue: 0, syncedCount: 0, pendingCount: 0, hasWebhook: false, lastSyncedAt: null, lastError: '' }
+  ));
 
   // Config Tab States
   const [examBankStatus, setExamBankStatus] = useState('');
@@ -268,6 +273,8 @@ export function useAdminController() {
     ALL_CLASSES_BY_GRADE,
     cloudStatus,
     setCloudStatus,
+    practiceSyncStatus,
+    setPracticeSyncStatus,
     examBankStatus,
     setExamBankStatus,
     setExamBankVersion,
@@ -382,7 +389,7 @@ export function useAdminController() {
   } = createGradingActions(s);
   const { handleExportCSV, handleExportJSON, handleImportJSON, handleClearAllData, handleExportStudentHtml } = createExportActions(s);
   const { handleUploadExamBank, attemptDocRef, describeAttempt, handleLookupAttempt, handleGrantAttempt, handleResetAttempt, handleSaveMaxAttempts, handleToggleExamBankLock, handleToggleExamCode } = createExamBankActions(s);
-  const { handleSaveExamConfig, handleSaveGoogleDriveUrl, handleTestGoogleDrive, handleSyncAllGoogleDrive, handlePurgeExamData } = createSettingsActions(s);
+  const { handleSaveExamConfig, handleSaveGoogleDriveUrl, handleTestGoogleDrive, handleSyncAllGoogleDrive, handleRetryPracticeSync, handlePurgeExamData } = createSettingsActions(s);
 
   // Ô URL/token Google Drive hiện đúng giá trị đã lưu (nạp từ exam_secrets/drive sau khi trang mở)
   useEffect(() => {
@@ -447,6 +454,14 @@ export function useAdminController() {
       ? window.AsianSchoolStorage.onPracticeAttemptChange(() => setPracticeAttempts(window.AsianSchoolStorage.getPracticeAttempts()))
       : () => {};
 
+    const unsubPracticeSync = window.AsianSchoolStorage.onPracticeSyncStatusChange
+      ? window.AsianSchoolStorage.onPracticeSyncStatusChange((status) => setPracticeSyncStatus(status))
+      : () => {};
+
+    if (window.AsianSchoolStorage.getPracticeSyncStatus) {
+      setPracticeSyncStatus(window.AsianSchoolStorage.getPracticeSyncStatus());
+    }
+
     const interval = setInterval(() => setAuditLogs(window.AsianSchoolStorage.getAuditLogs()), 10000);
 
     return () => {
@@ -455,6 +470,7 @@ export function useAdminController() {
       unsubCfg();
       unsubPrac();
       unsubAttempts();
+      unsubPracticeSync();
       clearInterval(interval);
     };
   }, [isAuthenticated]);
@@ -699,6 +715,7 @@ export function useAdminController() {
     handleSaveGoogleDriveUrl,
     handleTestGoogleDrive,
     handleSyncAllGoogleDrive,
+    handleRetryPracticeSync,
     handlePurgeExamData,
     filteredSubmissions,
     currentAnswerData,
