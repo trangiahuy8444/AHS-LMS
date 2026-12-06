@@ -219,14 +219,6 @@ export const ROSTER_BY_CLASS = {
     },
     {
       "stt": 6,
-      "fullName": "Nguyễn Anh Khôi",
-      "studentId": "14190132",
-      "loginId": "14-19-0132",
-      "sisId": "14-19-0132",
-      "canvasUserId": "25121"
-    },
-    {
-      "stt": 7,
       "fullName": "Trần Thái Đăng Khôi",
       "studentId": "14190059",
       "loginId": "14-19-0059",
@@ -234,7 +226,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "25042"
     },
     {
-      "stt": 8,
+      "stt": 7,
       "fullName": "Nguyễn Tuệ Lâm",
       "studentId": "14200208",
       "loginId": "14-20-0208",
@@ -242,7 +234,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "25061"
     },
     {
-      "stt": 9,
+      "stt": 8,
       "fullName": "Đoàn Phương Linh",
       "studentId": "14190036",
       "loginId": "14-19-0036",
@@ -250,7 +242,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "25062"
     },
     {
-      "stt": 10,
+      "stt": 9,
       "fullName": "Lê Huỳnh Bảo Nam",
       "studentId": "14190039",
       "loginId": "14-19-0039",
@@ -258,7 +250,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "25063"
     },
     {
-      "stt": 11,
+      "stt": 10,
       "fullName": "Nguyễn Thảo Ngọc",
       "studentId": "14190253",
       "loginId": "14-19-0253",
@@ -266,7 +258,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "25045"
     },
     {
-      "stt": 12,
+      "stt": 11,
       "fullName": "Mai Phúc Nguyên",
       "studentId": "15240014",
       "loginId": "15-24-0014",
@@ -274,7 +266,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "25065"
     },
     {
-      "stt": 13,
+      "stt": 12,
       "fullName": "Nguyễn Phương Như",
       "studentId": "14190018",
       "loginId": "14-19-0018",
@@ -282,7 +274,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "25067"
     },
     {
-      "stt": 14,
+      "stt": 13,
       "fullName": "Thái Ngọc Tâm Như",
       "studentId": "14190254",
       "loginId": "14-19-0254",
@@ -290,7 +282,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "25050"
     },
     {
-      "stt": 15,
+      "stt": 14,
       "fullName": "Nguyễn Xuân Phúc",
       "studentId": "07190324",
       "loginId": "07-19-0324",
@@ -298,7 +290,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "25123"
     },
     {
-      "stt": 16,
+      "stt": 15,
       "fullName": "Nguyễn Hoàng Ngọc Tâm",
       "studentId": "14190200",
       "loginId": "14-19-0200",
@@ -306,7 +298,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "25053"
     },
     {
-      "stt": 17,
+      "stt": 16,
       "fullName": "Zhou Thiên",
       "studentId": "07180172",
       "loginId": "07-18-0172",
@@ -314,7 +306,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "25109"
     },
     {
-      "stt": 18,
+      "stt": 17,
       "fullName": "Đỗ Mai Bảo Uyên",
       "studentId": "15240015",
       "loginId": "15-24-0015",
@@ -322,7 +314,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "25072"
     },
     {
-      "stt": 19,
+      "stt": 18,
       "fullName": "Nguyễn Vũ Khánh Vân",
       "studentId": "14190055",
       "loginId": "14-19-0055",
@@ -1863,14 +1855,6 @@ export const ROSTER_BY_CLASS = {
     },
     {
       "stt": 6,
-      "fullName": "Cai Zhuo Jie",
-      "studentId": "14180926",
-      "loginId": "14-18-0926",
-      "sisId": "14-18-0926",
-      "canvasUserId": "21926"
-    },
-    {
-      "stt": 7,
       "fullName": "Nguyễn Bảo Khang",
       "studentId": "14190216",
       "loginId": "14-19-0216",
@@ -1878,7 +1862,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "21094"
     },
     {
-      "stt": 8,
+      "stt": 7,
       "fullName": "Trần Bảo Khánh",
       "studentId": "14180042",
       "loginId": "14-18-0042",
@@ -1886,7 +1870,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "21095"
     },
     {
-      "stt": 9,
+      "stt": 8,
       "fullName": "Bùi Trung Kiên",
       "studentId": "14180141",
       "loginId": "14-18-0141",
@@ -1894,7 +1878,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "21096"
     },
     {
-      "stt": 10,
+      "stt": 9,
       "fullName": "Vũ Ngọc Linh",
       "studentId": "14180220",
       "loginId": "14-18-0220",
@@ -1902,7 +1886,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "21098"
     },
     {
-      "stt": 11,
+      "stt": 10,
       "fullName": "Huỳnh Thiên Ngân",
       "studentId": "14180079",
       "loginId": "14-18-0079",
@@ -1910,7 +1894,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "21103"
     },
     {
-      "stt": 12,
+      "stt": 11,
       "fullName": "Nguyễn Hoàng Ngân",
       "studentId": "14190136",
       "loginId": "14-19-0136",
@@ -1918,7 +1902,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "21102"
     },
     {
-      "stt": 13,
+      "stt": 12,
       "fullName": "Châu Bảo Ngọc",
       "studentId": "14180203",
       "loginId": "14-18-0203",
@@ -1926,7 +1910,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "21124"
     },
     {
-      "stt": 14,
+      "stt": 13,
       "fullName": "Trần Gia Phát",
       "studentId": "14180098",
       "loginId": "14-18-0098",
@@ -1934,7 +1918,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "21104"
     },
     {
-      "stt": 15,
+      "stt": 14,
       "fullName": "Nguyễn Vũ Đình Phúc",
       "studentId": "14180016",
       "loginId": "14-18-0016",
@@ -1942,7 +1926,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "21126"
     },
     {
-      "stt": 16,
+      "stt": 15,
       "fullName": "Vũ Thanh Thảo",
       "studentId": "14200233",
       "loginId": "14-20-0233",
@@ -1950,7 +1934,7 @@ export const ROSTER_BY_CLASS = {
       "canvasUserId": "21019"
     },
     {
-      "stt": 17,
+      "stt": 16,
       "fullName": "Trầm Minh Trí",
       "studentId": "14180160",
       "loginId": "14-18-0160",

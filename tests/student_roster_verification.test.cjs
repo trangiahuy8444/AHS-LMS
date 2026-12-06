@@ -79,4 +79,19 @@ test('Xác thực 2 lớp danh tính học sinh từ Roster chuẩn Asian School
   assert.ok(lucGiaHan);
   assert.equal(verifyStudentLms(lucGiaHan, 'giahan_mary@gmail.com'), true);
   assert.equal(verifyStudentLms(lucGiaHan, '20992'), true);
+
+  // 5. Hồi quy sĩ số cập nhật lớp 9/26 (16 HS) và 8/20 (18 HS) — giữ nguyên Nguyễn Anh Khôi ở 9/20
+  const s926 = getStudentsByClass('9/26');
+  assert.equal(s926.length, 16, 'Lớp 9/26 phải có đúng 16 học sinh');
+  assert.deepEqual(s926.map(s => s.stt), Array.from({ length: 16 }, (_, i) => i + 1));
+  assert.equal(s926.some(s => s.fullName === 'Cai Zhuo Jie' || s.studentId === '14180926'), false);
+
+  const s820 = getStudentsByClass('8/20');
+  assert.equal(s820.length, 18, 'Lớp 8/20 phải có đúng 18 học sinh');
+  assert.deepEqual(s820.map(s => s.stt), Array.from({ length: 18 }, (_, i) => i + 1));
+  assert.equal(s820.some(s => s.fullName === 'Nguyễn Anh Khôi' || s.studentId === '14190132'), false);
+  assert.equal(s820.some(s => s.fullName === 'Trần Thái Đăng Khôi'), true);
+
+  const s920 = getStudentsByClass('9/20');
+  assert.equal(s920.some(s => s.fullName === 'Nguyễn Anh Khôi'), true, 'Không được xóa nhầm Nguyễn Anh Khôi lớp 9/20');
 });
