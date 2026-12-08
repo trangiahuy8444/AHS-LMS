@@ -25,7 +25,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which of the following devices contains an embedded information processor?",
+          "options": [
+            "A pair of steel paper scissors.",
+            "A plastic ruler with measurement markings.",
+            "A wooden hand-operated abacus.",
+            "An automated teller machine (ATM)."
+          ]
+        }
+      }
     },
     {
       "id": 2,
@@ -38,7 +49,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which effective means of communication does information technology provide?",
+          "options": [
+            "Email, instant messaging, and social media.",
+            "Handwritten letters, telegrams, and carrier pigeons.",
+            "Loudspeakers, posters, and paper flyers.",
+            "Drums, gongs, and signal flags."
+          ]
+        }
+      }
     },
     {
       "id": 3,
@@ -51,7 +73,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What negative impact can arise from using information technology improperly and irresponsibly?",
+          "options": [
+            "Helping people easily stay in touch with relatives far away.",
+            "Helping students study in many places and at different times.",
+            "Harming physical and mental health.",
+            "Helping share knowledge and skills effectively."
+          ]
+        }
+      }
     },
     {
       "id": 4,
@@ -64,7 +97,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Is an automatic digital blood pressure monitor a device with an embedded information processor? Why or why not?",
+          "options": [
+            "No, because the device has no keyboard for users to type in data.",
+            "No, because the device does not connect to the Internet to send results.",
+            "Yes, because the device is made of hard plastic and runs on rechargeable batteries.",
+            "Yes, because it receives measurements from sensors, calculates values, and displays results."
+          ]
+        }
+      }
     },
     {
       "id": 5,
@@ -77,7 +121,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Students in a remote highland commune attend an online class taught by a teacher in the city. This example shows which impact of information technology on education?",
+          "options": [
+            "Expanding learning opportunities without being limited by distance.",
+            "Making it unnecessary for students to receive guidance from teachers.",
+            "Replacing textbooks with entertainment video games.",
+            "Reducing the number of subjects students must study at school."
+          ]
+        }
+      }
     },
     {
       "id": 6,
@@ -90,7 +145,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which statement is true about the impact of information technology on society?",
+          "options": [
+            "The negative impacts of information technology outweigh the positive ones.",
+            "Whether its impact is beneficial or harmful depends on how people use it.",
+            "The impact of information technology does not depend on users.",
+            "Information technology has almost no effect on society."
+          ]
+        }
+      }
     },
     {
       "id": 7,
@@ -103,7 +169,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What does the timeliness (up-to-dateness) of information indicate?",
+          "options": [
+            "Whether the information has become outdated or not.",
+            "Whether the information includes many pictures or not.",
+            "Who originally wrote the information.",
+            "Whether the information is read by many people."
+          ]
+        }
+      }
     },
     {
       "id": 8,
@@ -116,7 +193,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Why should we pay attention to information quality when searching, receiving, and exchanging information?",
+          "options": [
+            "Because quality information is always longer and nicer to look at.",
+            "Because only quality information can be found online.",
+            "Because quality information needs no further verification.",
+            "Because information serves as the basis for making decisions."
+          ]
+        }
+      }
     },
     {
       "id": 9,
@@ -129,7 +217,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which source of information is reliable for learning about admission to public Grade 10 high schools?",
+          "options": [
+            "Comments from strangers on social media.",
+            "Advertisements from test-prep centers.",
+            "The official website of the Department of Education and Training.",
+            "Forwarded messages in a group of friends."
+          ]
+        }
+      }
     },
     {
       "id": 10,
@@ -142,7 +241,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "An saw an impressive website introducing a high school and immediately picked it as his only choice without researching further. What problem might An's action cause?",
+          "options": [
+            "An is guaranteed admission because the school's website looks very impressive.",
+            "His decision may be wrong because the information has not been verified.",
+            "An saves time without facing any risks at all.",
+            "The school will automatically send an admission notice to An."
+          ]
+        }
+      }
     },
     {
       "id": 11,
@@ -155,7 +265,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "When you see a KOL (influencer) advertising a product online, how should you respond?",
+          "options": [
+            "Share it with relatives because KOLs are always reliable sources.",
+            "Buy and use it immediately because the KOL guarantees it has passed inspection.",
+            "Tell everyone that it is a counterfeit product.",
+            "Carefully consider and evaluate the quality of the information before using it."
+          ]
+        }
+      }
     },
     {
       "id": 12,
@@ -168,7 +289,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which action demonstrates concern for information quality when sharing information?",
+          "options": [
+            "Immediately sharing breaking news you just read online.",
+            "Checking the source of information before sharing it.",
+            "Sharing posts that have the most likes.",
+            "Sharing news simply because a close friend sent it."
+          ]
+        }
+      }
     },
     {
       "id": 13,
@@ -181,7 +313,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What is the first step when searching for information to solve the problem of choosing a high school?",
+          "options": [
+            "Typing the name of any random school into a search engine right away.",
+            "Posting a question on social media and waiting for replies.",
+            "Defining the search purpose and information requirements.",
+            "Choosing the school closest to home without researching."
+          ]
+        }
+      }
     },
     {
       "id": 14,
@@ -194,7 +337,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Websites of Departments of Education and Training typically use which domain ending?",
+          "options": [
+            "com.vn",
+            "edu.vn",
+            "net",
+            "org"
+          ]
+        }
+      }
     },
     {
       "id": 15,
@@ -207,7 +361,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Where should information about educational and extracurricular activities of a high school be sought?",
+          "options": [
+            "A test-prep center's advertising webpage.",
+            "An online gaming forum.",
+            "An online shopping website.",
+            "The official website of that school itself."
+          ]
+        }
+      }
     },
     {
       "id": 16,
@@ -220,7 +385,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "To check the timeliness (up-to-dateness) of information about a school, what can you do?",
+          "options": [
+            "Count how many images are in the article introducing the school.",
+            "Check whether the article uses bold text.",
+            "Check the publication date or timestamps mentioned in the article.",
+            "Look at the length of the article's title."
+          ]
+        }
+      }
     },
     {
       "id": 17,
@@ -233,7 +409,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "To check the accuracy of information, what can you do?",
+          "options": [
+            "Carefully read only a single source of information.",
+            "Check whether the website has an attractive design.",
+            "Cross-check information across multiple sources.",
+            "Pick the information with the most catchy headline."
+          ]
+        }
+      }
     },
     {
       "id": 18,
@@ -246,7 +433,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "When evaluating the usability (relevance) of found information, what do you base your judgment on?",
+          "options": [
+            "Whether the title and content match your requirements.",
+            "How many visitors and likes the webpage has received.",
+            "Whether the website plays background music when opened.",
+            "Whether the post was published by an account with a nice profile picture."
+          ]
+        }
+      }
     },
     {
       "id": 19,
@@ -259,7 +457,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "To find information about the Informatics strengths of high schools in Phu Tho province, which search keyword is most appropriate?",
+          "options": [
+            "Informatics Olympiad 2023 Phu Tho province.",
+            "What is Informatics and why study it.",
+            "Famous landmarks in Phu Tho.",
+            "List of schools in Vietnam in 2023."
+          ]
+        }
+      }
     },
     {
       "id": 20,
@@ -272,7 +481,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "When using an AI conversational tool to ask for names of high schools near your home, what should you keep in mind?",
+          "options": [
+            "Trust it completely because it uses artificial intelligence and cannot be wrong.",
+            "Cross-check against official sources because the output may be inaccurate.",
+            "Use that output immediately to register your school choices without checking.",
+            "Ask repeatedly until the tool gives the answer you prefer."
+          ]
+        }
+      }
     },
     {
       "id": 21,
@@ -285,7 +505,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "The information \"names of high schools near home\" helps fulfill which search requirement?",
+          "options": [
+            "Admission cutoff scores for the past three years.",
+            "University acceptance rate of the school.",
+            "Strong subject groups.",
+            "Distance from home to school."
+          ]
+        }
+      }
     },
     {
       "id": 22,
@@ -298,7 +529,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Why cannot every piece of information be found on the website of the Department of Education and Training or individual schools?",
+          "options": [
+            "Because each source provides information within its own scope.",
+            "Because those websites are usually blocked for student access.",
+            "Because the information on those sites has become outdated.",
+            "Because those websites only publish information in English."
+          ]
+        }
+      }
     },
     {
       "id": 23,
@@ -311,7 +553,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Nam found an eye-catching post about \"a school visited by many celebrities\" but containing no information about teaching quality. How would you assess this information?",
+          "options": [
+            "Very useful, because having many celebrities visit guarantees the school is good.",
+            "Most comprehensive, because it describes school activities.",
+            "Most accurate, because it was shared by many people.",
+            "Attention-grabbing, yet of little value for choosing a school."
+          ]
+        }
+      }
     },
     {
       "id": 24,
@@ -324,7 +577,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which negative impact of digital technology affects human health?",
+          "options": [
+            "Causing Internet addiction and sleep deprivation.",
+            "Helping commercial transactions grow faster.",
+            "Making online learning convenient.",
+            "Helping communicate with relatives far away."
+          ]
+        }
+      }
     },
     {
       "id": 25,
@@ -337,7 +601,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Digital devices quickly becoming obsolete and discarded in large numbers causes which negative impact?",
+          "options": [
+            "Increasing Internet connection speeds for every household.",
+            "Lowering the prices of new digital devices.",
+            "Helping users access new technology faster.",
+            "Generating electronic waste harmful to the environment."
+          ]
+        }
+      }
     },
     {
       "id": 26,
@@ -350,7 +625,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which negative impact of digital technology affects society?",
+          "options": [
+            "Automation increases the risk of unemployment.",
+            "Students look up online dictionaries.",
+            "Citizens submit administrative applications over the Internet.",
+            "Doctors hold remote consultations with specialists."
+          ]
+        }
+      }
     },
     {
       "id": 27,
@@ -363,7 +649,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Why can chatting online with anonymous strangers pose safety risks?",
+          "options": [
+            "Because online chatting damages the computer's hardware.",
+            "Because strangers online usually speak foreign languages.",
+            "Because personal information may be exposed and exploited.",
+            "Because online chatting consumes huge amounts of storage space."
+          ]
+        }
+      }
     },
     {
       "id": 28,
@@ -376,7 +673,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Why is digital data more vulnerable to large-scale theft than paper data?",
+          "options": [
+            "Because digital data is easy to copy and transmit rapidly over networks.",
+            "Because digital data is printed on paper before being stored.",
+            "Because digital data cannot be protected with passwords.",
+            "Because digital data is automatically sent to every user on the network."
+          ]
+        }
+      }
     },
     {
       "id": 29,
@@ -389,7 +697,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Why might older adults, people with disabilities, or residents in disadvantaged areas fall further behind in the digital age?",
+          "options": [
+            "Because digital technology is only sold in major cities.",
+            "Because they face difficulties accessing and using digital technology.",
+            "Because they are not legally permitted to use the Internet.",
+            "Because digital devices do not support a Vietnamese interface."
+          ]
+        }
+      }
     },
     {
       "id": 30,
@@ -402,7 +721,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What is simulation software?",
+          "options": [
+            "Software used for word processing and printing study documents at school.",
+            "Software used to remove viruses and protect data on a user's computer.",
+            "Software used to compress and extract large files on a computer.",
+            "Software that visually represents an object and allows interaction to explore and understand it."
+          ]
+        }
+      }
     },
     {
       "id": 31,
@@ -415,7 +745,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What type of software does the website phet.colorado.edu provide?",
+          "options": [
+            "Free online word processing for students.",
+            "Online foreign language lessons for children.",
+            "Online science experiment simulations.",
+            "Online music and movie streaming."
+          ]
+        }
+      }
     },
     {
       "id": 32,
@@ -428,7 +769,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What type of experiments does Crocodile Physics simulate?",
+          "options": [
+            "Biology experiments.",
+            "Physics experiments.",
+            "Chemistry experiments.",
+            "Geography experiments."
+          ]
+        }
+      }
     },
     {
       "id": 33,
@@ -441,7 +793,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Why does simulation software help people discover knowledge?",
+          "options": [
+            "It provides all answers up front so users do not need to think anymore.",
+            "It allows changing conditions and observing outcomes to discover patterns and laws.",
+            "It replaces textbooks and teachers in every classroom.",
+            "It helps students memorize formulas without understanding the lesson."
+          ]
+        }
+      }
     },
     {
       "id": 34,
@@ -454,7 +817,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which tools introduced in the lesson help present information during communication and collaboration?",
+          "options": [
+            "Spreadsheets and antivirus software.",
+            "Mind maps and presentation slides.",
+            "Email and web browsers.",
+            "Simulation software and printers."
+          ]
+        }
+      }
     },
     {
       "id": 35,
@@ -467,7 +841,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What characterizes sharing a mind map so team members can proactively update it?",
+          "options": [
+            "Members are forced to edit at the exact same moment.",
+            "Each member can edit it at a time convenient for them.",
+            "Only the team leader is allowed to view and edit it.",
+            "The map is printed on paper and each person adds notes with a pen."
+          ]
+        }
+      }
     },
     {
       "id": 36,
@@ -480,7 +865,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "A mind map on \"Brief History of Computing Tools\" has a Mechanical Calculators branch with an attached photo of the Pascaline. Why is this attachment appropriate?",
+          "options": [
+            "The image replaces all written content.",
+            "The image helps viewers clearly visualize the machine.",
+            "The image gives the mind map more branches than before.",
+            "The image makes the mind map automatically update itself with new content."
+          ]
+        }
+      }
     },
     {
       "id": 37,
@@ -493,7 +889,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "In a mind map, which branch is suitable for attaching a spreadsheet?",
+          "options": [
+            "A branch introducing Blaise Pascal's portrait.",
+            "A branch linking to a project introduction video.",
+            "A branch stating the name of the Pascaline calculator.",
+            "A branch presenting the exhibition's budget and expenses."
+          ]
+        }
+      }
     },
     {
       "id": 38,
@@ -506,7 +913,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which software is used in the lesson to create mind maps with attached data files?",
+          "options": [
+            "Geometer's Sketchpad.",
+            "Crocodile Physics.",
+            "Microsoft Excel.",
+            "MindMaple Lite."
+          ]
+        }
+      }
     },
     {
       "id": 39,
@@ -519,7 +937,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "After successfully attaching a file, what appears on the branch of the mind map?",
+          "options": [
+            "An attachment icon.",
+            "A new empty sub-branch.",
+            "A new presentation slide.",
+            "A file error message."
+          ]
+        }
+      }
     },
     {
       "id": 40,
@@ -532,7 +961,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "How does a mind map with attached documents, images, videos, and spreadsheets help in communication and collaboration?",
+          "options": [
+            "Team members no longer need to read the mind map.",
+            "The map contains much more text on every branch.",
+            "Team members no longer need to communicate or discuss with one another.",
+            "Information stays comprehensive while the map remains concise and easy to follow."
+          ]
+        }
+      }
     }
   ],
   "practiceEssayQuestions": [
@@ -551,7 +991,23 @@
         }
       ],
       "context": "Em tìm được ba nguồn thông tin về điểm chuẩn của trường THPT A: (1) trang web Sở Giáo dục và Đào tạo năm nay; (2) bài đăng trên diễn đàn phụ huynh năm 2021; (3) trang của một trung tâm luyện thi.",
-      "modelAnswer": "a) Chọn được nguồn (1) (0,25 điểm); giải thích được nguồn có thẩm quyền và thông tin mới (0,25 điểm).\nb) Nêu được hạn chế của nguồn (2): đã lỗi thời, thiếu kiểm chứng (0,25 điểm); nêu được hạn chế của nguồn (3): có thể không chính xác hoặc nhằm mục đích quảng cáo (0,25 điểm)."
+      "modelAnswer": "a) Chọn được nguồn (1) (0,25 điểm); giải thích được nguồn có thẩm quyền và thông tin mới (0,25 điểm).\nb) Nêu được hạn chế của nguồn (2): đã lỗi thời, thiếu kiểm chứng (0,25 điểm); nêu được hạn chế của nguồn (3): có thể không chính xác hoặc nhằm mục đích quảng cáo (0,25 điểm).",
+      "translations": {
+        "en": {
+          "context": "You find three sources of information about the admission cutoff score of High School A: (1) this year's Department of Education and Training website; (2) a 2021 post on a parent forum; (3) a test-prep center's webpage.",
+          "subItems": [
+            {
+              "letter": "a",
+              "text": "Which source do you choose? Why?"
+            },
+            {
+              "letter": "b",
+              "text": "State the limitations of the remaining two sources."
+            }
+          ],
+          "modelAnswer": "a) Choose source (1) (0.25 pts); explain that it is an authoritative official source and provides up-to-date information (0.25 pts).\nb) State the limitations of source (2): outdated and unverified (0.25 pts); state the limitations of source (3): potentially inaccurate or biased toward advertising purposes (0.25 pts)."
+        }
+      }
     },
     {
       "id": 2,
@@ -568,7 +1024,23 @@
         }
       ],
       "context": "Một bạn trong lớp đăng ảnh chế giễu ngoại hình của bạn khác lên mạng xã hội kèm bình luận khiếm nhã.",
-      "modelAnswer": "a) Nêu được đây là hành vi trái đạo đức, thiếu văn hoá (0,25 điểm); nêu được có thể vi phạm pháp luật vì xúc phạm danh dự, quyền nhân thân của người khác (0,25 điểm).\nb) Nêu được không bình luận, không chia sẻ tiếp (0,25 điểm); nêu được khuyên bạn gỡ bài, động viên bạn bị chế giễu và báo thầy cô (0,25 điểm)."
+      "modelAnswer": "a) Nêu được đây là hành vi trái đạo đức, thiếu văn hoá (0,25 điểm); nêu được có thể vi phạm pháp luật vì xúc phạm danh dự, quyền nhân thân của người khác (0,25 điểm).\nb) Nêu được không bình luận, không chia sẻ tiếp (0,25 điểm); nêu được khuyên bạn gỡ bài, động viên bạn bị chế giễu và báo thầy cô (0,25 điểm).",
+      "translations": {
+        "en": {
+          "context": "A classmate posts a photo mocking another student's appearance on social media accompanied by rude comments.",
+          "subItems": [
+            {
+              "letter": "a",
+              "text": "What does this behavior violate?"
+            },
+            {
+              "letter": "b",
+              "text": "As a witness, what should you do?"
+            }
+          ],
+          "modelAnswer": "a) State that this behavior is unethical and lacks digital etiquette/civility (0.25 pts); explain that it may violate the law by insulting another person's honor and personal image rights (0.25 pts).\nb) Do not comment on or reshare the post (0.25 pts); advise the classmate to take down the post, comfort the targeted student, and report it to teachers (0.25 pts)."
+        }
+      }
     },
     {
       "id": 3,
@@ -585,8 +1057,24 @@
         }
       ],
       "context": "Em muốn đính kèm tiểu sử của Charles Babbage vào sơ đồ tư duy.",
-      "modelAnswer": "a) - Nêu được cách thứ nhất là đính kèm tệp văn bản bằng Insert/Attachment. (0,25 điểm) - Nêu được cách thứ hai là đính kèm đường liên kết đến trang web hoặc video bằng Insert/Hyperlink. (0,25 điểm)\nb) - Nêu được ưu điểm tệp đính kèm: xem được không cần Internet, nội dung do nhóm biên soạn. (0,25 điểm) - Nêu được ưu điểm đường liên kết: tệp sơ đồ nhẹ, thông tin cập nhật. (0,25 điểm)"
+      "modelAnswer": "a) - Nêu được cách thứ nhất là đính kèm tệp văn bản bằng Insert/Attachment. (0,25 điểm) - Nêu được cách thứ hai là đính kèm đường liên kết đến trang web hoặc video bằng Insert/Hyperlink. (0,25 điểm)\nb) - Nêu được ưu điểm tệp đính kèm: xem được không cần Internet, nội dung do nhóm biên soạn. (0,25 điểm) - Nêu được ưu điểm đường liên kết: tệp sơ đồ nhẹ, thông tin cập nhật. (0,25 điểm)",
+      "translations": {
+        "en": {
+          "context": "You want to attach Charles Babbage's biography to a mind map.",
+          "subItems": [
+            {
+              "letter": "a",
+              "text": "State two ways to attach this information."
+            },
+            {
+              "letter": "b",
+              "text": "Compare the advantages of those two methods."
+            }
+          ],
+          "modelAnswer": "a) - Method 1: Attach a text document file using Insert/Attachment (0.25 pts). - Method 2: Attach a link to a webpage or video using Insert/Hyperlink (0.25 pts).\nb) - Advantage of file attachment: viewable offline without Internet, with content curated by the team (0.25 pts). - Advantage of hyperlink: keeps the mind map file lightweight and provides up-to-date information (0.25 pts)."
+        }
+      }
     }
   ]
-};
+}
 }));

@@ -1,4 +1,5 @@
 import { isRecoveredAssessment, getRecoveredExam } from '../../shared/recoveredAssessment.js';
+import { hydratePracticeSetTranslations } from '../../shared/questionLanguage.js';
 import { readPracticeDraft } from './practiceDraft.js';
 import { createExamDraftIdentity, readExamDraft, readExamDraftPosition, findRecoverableExamDraft, saveExamDraft } from './examDraft.js';
 import { getStudentsByClass, verifyStudentLms } from '../../core/roster-data.js';
@@ -250,7 +251,9 @@ export function createStartActions(s) {
       practiceResume = readPracticeDraft({grade,studentClass,studentId});
       practiceStartedAtMs = practiceResume?.startedAtMs || Date.now();
       const currentData=grade===8?window.EXAM_DATA_G8:grade===9?window.EXAM_DATA_G9:window.EXAM_DATA_G10;
-      const selected=practiceResume?.practiceSet || window.AsianSchoolStorage.generatePracticeSet(grade,currentData,config);
+      const selected=practiceResume?.practiceSet
+        ? hydratePracticeSetTranslations(practiceResume.practiceSet, currentData)
+        : window.AsianSchoolStorage.generatePracticeSet(grade,currentData,config);
       setPracticeSet(selected);
       setPracticeAnswers(practiceResume?.answers || {mcq:{},tf:{},essay:{}});
       restoredQuestionIdx=practiceResume?.activeQuestionIdx || 0;

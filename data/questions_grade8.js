@@ -25,7 +25,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "The mechanical calculator Pascaline, invented in 1642, was built by which scientist?",
+          "options": [
+            "Blaise Pascal.",
+            "Gottfried Leibniz.",
+            "Charles Babbage.",
+            "Howard Aiken."
+          ]
+        }
+      }
     },
     {
       "id": 2,
@@ -38,7 +49,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "According to the Von Neumann architecture, what components does a computer consist of?",
+          "options": [
+            "Monitor, keyboard, mouse, speakers, and connecting cables between them.",
+            "Gears, relays, punched cards, and rotating shafts connecting them.",
+            "Processor, memory, input–output ports, and transmission paths between them.",
+            "Processor, the Internet, application software, and a connected printer."
+          ]
+        }
+      }
     },
     {
       "id": 3,
@@ -51,7 +73,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "The ENIAC computer, capable of performing 5,000 additions per second, belongs to which generation of electronic computers?",
+          "options": [
+            "Second generation.",
+            "Third generation.",
+            "First generation.",
+            "Fourth generation."
+          ]
+        }
+      }
     },
     {
       "id": 4,
@@ -64,7 +97,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Third-generation computers (1965 – 1974) were built using which technology?",
+          "options": [
+            "Integrated circuits (IC).",
+            "Vacuum tubes.",
+            "Electromechanical relays.",
+            "Ultra-Large Scale Integration (ULSI)."
+          ]
+        }
+      }
     },
     {
       "id": 5,
@@ -77,7 +121,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Why were second-generation computers smaller, more energy-efficient, and faster than first-generation computers?",
+          "options": [
+            "Because transistors replaced vacuum tubes.",
+            "Because computers were connected to the global Internet.",
+            "Because punched cards were replaced by keyboards and monitors.",
+            "Because computers were built from ultra-large scale integrated circuits."
+          ]
+        }
+      }
     },
     {
       "id": 6,
@@ -90,7 +145,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which sequence accurately shows the progression of the main electronic component across the five generations of computers?",
+          "options": [
+            "Transistors → vacuum tubes → integrated circuits → very large-scale ICs → ultra-large-scale ICs.",
+            "Vacuum tubes → transistors → integrated circuits → very large-scale ICs → ultra-large-scale ICs.",
+            "Vacuum tubes → integrated circuits → transistors → ultra-large-scale ICs → very large-scale ICs.",
+            "Integrated circuits → transistors → vacuum tubes → very large-scale ICs → ultra-large-scale ICs."
+          ]
+        }
+      }
     },
     {
       "id": 7,
@@ -103,7 +169,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What is digital information?",
+          "options": [
+            "Information printed on paper and then photographed to keep in a family photo album.",
+            "Information encoded into bit sequences for exchange in a digital environment.",
+            "Information consisting of numbers recorded in a store's accounting ledger.",
+            "Information passed verbally from one person to another within the same classroom."
+          ]
+        }
+      }
     },
     {
       "id": 8,
@@ -116,7 +193,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which of the following is a characteristic of digital information?",
+          "options": [
+            "It can only be viewed where the original is stored, not remotely.",
+            "It disappears from the sender's computer once sent to someone else.",
+            "It can be easily duplicated and shared with many people.",
+            "It cannot be edited after it has been created."
+          ]
+        }
+      }
     },
     {
       "id": 9,
@@ -129,7 +217,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Why is digital information difficult to erase completely?",
+          "options": [
+            "Because it may have been copied and stored across multiple devices and applications.",
+            "Because it is printed on paper right after creation as a backup copy.",
+            "Because users do not have permission to delete files on their own devices.",
+            "Because computers automatically lock files after they are saved for the first time."
+          ]
+        }
+      }
     },
     {
       "id": 10,
@@ -142,7 +241,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "An used a photo of terraced rice fields taken in Lao Cai as the background for her own photo and posted it online. Which characteristic of digital information does this example illustrate?",
+          "options": [
+            "Photos posted online accurately reflect where the poster has personally visited.",
+            "Digital information is easy to edit and may not reflect the truth.",
+            "Digital information cannot be shared further once it has been edited.",
+            "Digital information stays only on the photographer's phone and nowhere else."
+          ]
+        }
+      }
     },
     {
       "id": 11,
@@ -155,7 +265,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Why is it important to know how to use reliable sources of information?",
+          "options": [
+            "Because it helps you make sound and accurate decisions.",
+            "Because it helps you get a larger number of search results.",
+            "Because it makes your computer run faster than before.",
+            "Because it allows you to skip reading information carefully."
+          ]
+        }
+      }
     },
     {
       "id": 12,
@@ -168,7 +289,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "To look up this year's Grade 10 admission regulations, which source of information is the most reliable?",
+          "options": [
+            "A parent's comment on social media.",
+            "The official portal of the Department of Education and Training.",
+            "An experience-sharing post on an online forum.",
+            "A forwarded message in a class chat group."
+          ]
+        }
+      }
     },
     {
       "id": 13,
@@ -181,7 +313,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "A website whose address ends in \".gov.vn\" belongs to which type of organization?",
+          "options": [
+            "A private business.",
+            "A user discussion forum.",
+            "A personal website.",
+            "A Vietnamese government agency."
+          ]
+        }
+      }
     },
     {
       "id": 14,
@@ -194,7 +337,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "When taking notes from search results for reference, what details should you record?",
+          "options": [
+            "Content, web address (URL), source, and date/time.",
+            "The name of the search engine you used.",
+            "The background color and font of the webpage found.",
+            "The number of advertisements appearing on that webpage."
+          ]
+        }
+      }
     },
     {
       "id": 15,
@@ -207,7 +361,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "To learn how to use a newly purchased washing machine, which source of information should be consulted first?",
+          "options": [
+            "Advice from a neighbor.",
+            "The manufacturer's user manual.",
+            "Comments on a buying-and-selling forum.",
+            "A video posted by an anonymous person."
+          ]
+        }
+      }
     },
     {
       "id": 16,
@@ -220,7 +385,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "One search result about renewable energy was published in 2008, and another was published in 2022. When presenting the current situation, which result should you prioritize and why?",
+          "options": [
+            "The 2008 result, because older information is always more accurate.",
+            "The 2022 result, because it is recent and reflects the current situation.",
+            "The 2008 result, because it appeared earlier in the search results list.",
+            "Pick either one at random, because publication date has no effect."
+          ]
+        }
+      }
     },
     {
       "id": 17,
@@ -233,7 +409,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which of the following actions is a violation of the law when using digital technology?",
+          "options": [
+            "Taking landscape photos during a class field trip.",
+            "Recording a lecture with your teacher's permission.",
+            "Filming your class's cultural performance.",
+            "Secretly filming a movie currently screening in a cinema."
+          ]
+        }
+      }
     },
     {
       "id": 18,
@@ -246,7 +433,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which of the following behaviors shows poor digital etiquette when using digital technology?",
+          "options": [
+            "Sharing helpful study tips with classmates.",
+            "Sending birthday wishes to teachers via email.",
+            "Using insulting language toward others on social media.",
+            "Writing polite, constructive comments on friends' posts."
+          ]
+        }
+      }
     },
     {
       "id": 19,
@@ -259,7 +457,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "How is using cracked software classified?",
+          "options": [
+            "A legal way to save money.",
+            "The safest way to install software.",
+            "Permitted if used only at home.",
+            "A violation of software copyright."
+          ]
+        }
+      }
     },
     {
       "id": 20,
@@ -272,7 +481,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "To use a photo taken by Khoa appropriately when posting it on her personal page, what should An do?",
+          "options": [
+            "Heavily edit it so it looks completely different from the original photo.",
+            "Post the photo but restrict visibility to friends only.",
+            "Post the photo late at night so fewer people see it.",
+            "Ask Khoa for permission and clearly credit Khoa as the photographer."
+          ]
+        }
+      }
     },
     {
       "id": 21,
@@ -285,7 +505,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Why is downloading copyrighted songs or videos for use without permission a violation?",
+          "options": [
+            "Because it fills up the storage space on a personal computer.",
+            "Because it infringes upon the legitimate rights and interests of the author.",
+            "Because it slows down the family's Internet connection speed.",
+            "Because downloaded files have a larger file size than the original files."
+          ]
+        }
+      }
     },
     {
       "id": 22,
@@ -298,7 +529,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What is a computer program?",
+          "options": [
+            "A sequence of instructions that directs a computer to execute an algorithm.",
+            "A picture drawn using graphics software on a computer.",
+            "A collection of hardware components inside a computer case.",
+            "A spoken description of an algorithm given by a programmer."
+          ]
+        }
+      }
     },
     {
       "id": 23,
@@ -311,7 +553,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Besides listing steps in natural language, how else can an algorithm be described?",
+          "options": [
+            "An electronic spreadsheet.",
+            "An email message.",
+            "A slideshow presentation.",
+            "A flowchart."
+          ]
+        }
+      }
     },
     {
       "id": 24,
@@ -324,7 +577,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "In Scratch, how is a program created?",
+          "options": [
+            "By typing lines of English commands into a black terminal window.",
+            "By dragging, dropping, and snapping together pre-built command blocks.",
+            "By drawing a flowchart on paper and scanning it into the computer.",
+            "By speaking commands into a microphone for the computer to transcribe."
+          ]
+        }
+      }
     },
     {
       "id": 25,
@@ -337,7 +601,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Why is a program considered a way of describing an algorithm?",
+          "options": [
+            "Because a program is written in natural language for humans to read easily.",
+            "Because each step of the algorithm is expressed using instructions that the computer can execute.",
+            "Because a program is drawn with rectangles and diamonds just like a flowchart.",
+            "Because a program runs on any computer with word-processing software installed."
+          ]
+        }
+      }
     },
     {
       "id": 26,
@@ -350,7 +625,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "To make the sprite trace a square instead of an equilateral triangle, which numbers should be changed in the triangle-drawing program?",
+          "options": [
+            "Change the side length to 90 steps, keeping the repeat count and turn angle unchanged.",
+            "Change the repeat count to 4 and the turn angle to 90 degrees.",
+            "Change the repeat count to 3 and the turn angle to 60 degrees.",
+            "Change the turn angle to 360 degrees and the repeat count to 1."
+          ]
+        }
+      }
     },
     {
       "id": 27,
@@ -363,7 +649,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What data types does the Scratch programming language support?",
+          "options": [
+            "Number, date/time, and currency types.",
+            "Image, audio, and video types.",
+            "Integer, decimal, and percentage types.",
+            "Number, text string, and boolean (logic) types."
+          ]
+        }
+      }
     },
     {
       "id": 28,
@@ -376,7 +673,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "In programming, what is a variable used for?",
+          "options": [
+            "Storing a fixed value that never changes throughout the program.",
+            "Drawing sprite graphics onto the program's stage.",
+            "Playing sounds when the user clicks the green flag.",
+            "Storing a value that can change while the program is running."
+          ]
+        }
+      }
     },
     {
       "id": 29,
@@ -389,7 +697,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What is a constant?",
+          "options": [
+            "A value that does not change during the execution of a program.",
+            "A value that changes after each iteration of a loop.",
+            "The name of a sprite in a Scratch program.",
+            "A command used to input data from the keyboard."
+          ]
+        }
+      }
     },
     {
       "id": 30,
@@ -402,7 +721,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What value does the expression (80 < 50) and (50 = 50) return?",
+          "options": [
+            "true",
+            "50",
+            "false",
+            "130"
+          ]
+        }
+      }
     },
     {
       "id": 31,
@@ -415,7 +745,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Given radius r = 5, what value and data type does the circle circumference expression 2 × 3.14 × r return?",
+          "options": [
+            "31.4, string type.",
+            "78.5, number type.",
+            "true, boolean (logic) type.",
+            "31.4, number type."
+          ]
+        }
+      }
     },
     {
       "id": 32,
@@ -428,7 +769,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What are the three basic control structures used to describe algorithms?",
+          "options": [
+            "Sequence, graphics, and sound.",
+            "Sequence, branching (selection), and iteration (looping).",
+            "Variables, constants, and arithmetic expressions.",
+            "Data input, processing, and printing."
+          ]
+        }
+      }
     },
     {
       "id": 33,
@@ -441,7 +793,18 @@
       ],
       "correctAnswer": 1,
       "answerLetter": "B",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What forms of the branching (selection) structure exist in Scratch?",
+          "options": [
+            "Short form and extended form.",
+            "Incomplete (if-then) and full (if-then-else) forms.",
+            "Inner form and outer form.",
+            "Numeric form and text form."
+          ]
+        }
+      }
     },
     {
       "id": 34,
@@ -454,7 +817,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What types of loop blocks are available in Scratch?",
+          "options": [
+            "Fixed loops that repeat two, three, or four times in a program.",
+            "Loops by color, loops by sound, and loops by sprite costume.",
+            "Count-controlled loops (repeat N times), forever loops, and conditional loops (repeat until).",
+            "Loops on key press, loops on mouse click, and loops on green flag click."
+          ]
+        }
+      }
     },
     {
       "id": 35,
@@ -467,7 +841,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What shape will the command sequence: repeat 4 {move 100 steps; turn 90 degrees} draw?",
+          "options": [
+            "A square.",
+            "An equilateral triangle.",
+            "A regular pentagon.",
+            "A regular hexagon."
+          ]
+        }
+      }
     },
     {
       "id": 36,
@@ -480,7 +865,18 @@
       ],
       "correctAnswer": 3,
       "answerLetter": "D",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "When should you use the full branching structure (if-then-else) instead of the incomplete form (if-then)?",
+          "options": [
+            "When you need to do one action if the condition is true, and nothing if it is false.",
+            "When you want to repeat a block of commands a known number of times.",
+            "When you want commands executed one after another from top to bottom unconditionally.",
+            "When you need to perform different actions for both true and false outcomes of a condition."
+          ]
+        }
+      }
     },
     {
       "id": 37,
@@ -493,7 +889,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which control structure is demonstrated when a program says \"Too low\" if the answer is less than the secret number, and otherwise says \"Too high\"?",
+          "options": [
+            "Conditional loop structure.",
+            "Simple sequence structure.",
+            "Full branching structure (if-then-else).",
+            "Incomplete branching structure (if-then)."
+          ]
+        }
+      }
     },
     {
       "id": 38,
@@ -506,7 +913,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What is program testing?",
+          "options": [
+            "Rewriting the entire program in a different programming language.",
+            "Printing the program on paper to submit to teachers for grading.",
+            "Running trials of the program to detect unexpected behaviors or errors.",
+            "Deleting variables in the program so that it runs faster."
+          ]
+        }
+      }
     },
     {
       "id": 39,
@@ -519,7 +937,18 @@
       ],
       "correctAnswer": 0,
       "answerLetter": "A",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "Which types of program errors are covered in the lesson?",
+          "options": [
+            "Syntax errors and logic errors.",
+            "Screen errors and keyboard errors.",
+            "Power errors and Internet network errors.",
+            "Audio errors and image errors."
+          ]
+        }
+      }
     },
     {
       "id": 40,
@@ -532,7 +961,18 @@
       ],
       "correctAnswer": 2,
       "answerLetter": "C",
-      "points": 0.25
+      "points": 0.25,
+      "translations": {
+        "en": {
+          "question": "What is a logic error (semantic error)?",
+          "options": [
+            "Commands violate syntax rules so the program cannot run from the start.",
+            "The computer lacks memory to open the saved program file.",
+            "Commands follow valid syntax, but the program does not behave according to the intended scenario.",
+            "The program follows the intended scenario properly, but the interface is not visually appealing."
+          ]
+        }
+      }
     }
   ],
   "practiceEssayQuestions": [
@@ -551,7 +991,23 @@
         }
       ],
       "context": "Bạn em quay video cảnh một nhóm học sinh đánh nhau và đăng lên mạng xã hội.",
-      "modelAnswer": "a) Nêu được đây là lan truyền nội dung bạo lực, vi phạm đạo đức và pháp luật (0,25 điểm); nêu được gây tổn thương, xâm phạm hình ảnh của người trong video (0,25 điểm).\nb) Nêu được lời khuyên gỡ video xuống (0,25 điểm); nêu được cách xử lí đúng là báo cho thầy cô hoặc người có trách nhiệm (0,25 điểm)."
+      "modelAnswer": "a) Nêu được đây là lan truyền nội dung bạo lực, vi phạm đạo đức và pháp luật (0,25 điểm); nêu được gây tổn thương, xâm phạm hình ảnh của người trong video (0,25 điểm).\nb) Nêu được lời khuyên gỡ video xuống (0,25 điểm); nêu được cách xử lí đúng là báo cho thầy cô hoặc người có trách nhiệm (0,25 điểm).",
+      "translations": {
+        "en": {
+          "context": "Your friend films a video of a group of students fighting and posts it on social media.",
+          "subItems": [
+            {
+              "letter": "a",
+              "text": "In what ways is your friend's action a violation?"
+            },
+            {
+              "letter": "b",
+              "text": "What warning and advice would you give your friend?"
+            }
+          ],
+          "modelAnswer": "a) State that this spreads violent content, violating ethics and the law (0.25 pts); explain that it causes harm and violates the image/privacy rights of the people in the video (0.25 pts).\nb) Advise deleting/taking down the video immediately (0.25 pts); explain the proper action is reporting the incident to teachers or responsible adults/authorities (0.25 pts)."
+        }
+      }
     },
     {
       "id": 2,
@@ -568,7 +1024,23 @@
         }
       ],
       "context": "Chương trình điều khiển nhân vật vẽ tam giác đều gồm các lệnh: khi bấm lá cờ xanh; hạ bút; lặp lại 3 lần {di chuyển 60 bước; quay trái 120 độ}.",
-      "modelAnswer": "a) Nêu được nhân vật vẫn di chuyển theo đường tam giác (0,25 điểm); nêu được không để lại nét vẽ trên sân khấu (0,25 điểm).\nb) Nêu được đổi lệnh di chuyển thành 120 bước (0,25 điểm); nêu được giữ nguyên số lần lặp 3 và góc quay 120 độ (0,25 điểm)."
+      "modelAnswer": "a) Nêu được nhân vật vẫn di chuyển theo đường tam giác (0,25 điểm); nêu được không để lại nét vẽ trên sân khấu (0,25 điểm).\nb) Nêu được đổi lệnh di chuyển thành 120 bước (0,25 điểm); nêu được giữ nguyên số lần lặp 3 và góc quay 120 độ (0,25 điểm).",
+      "translations": {
+        "en": {
+          "context": "A program controlling a sprite to draw an equilateral triangle contains the commands: when green flag clicked; pen down; repeat 3 {move 60 steps; turn left 120 degrees}.",
+          "subItems": [
+            {
+              "letter": "a",
+              "text": "If the 'pen down' command is removed, how does the program's output change?"
+            },
+            {
+              "letter": "b",
+              "text": "Modify the program so the sprite draws a triangle with sides twice as long."
+            }
+          ],
+          "modelAnswer": "a) State that the sprite still moves along the triangular path (0.25 pts); state that it leaves no drawn lines on the stage (0.25 pts).\nb) State changing the move command to 120 steps (0.25 pts); state keeping the repeat count at 3 and turn angle at 120 degrees (0.25 pts)."
+        }
+      }
     },
     {
       "id": 3,
@@ -576,8 +1048,15 @@
       "pointsText": "1,00 điểm",
       "subItems": [],
       "context": "Em hãy mô tả thuật toán (liệt kê các bước) và các khối lệnh Scratch cần dùng để viết chương trình nhập một số nguyên n từ bàn phím rồi thông báo n là số chẵn hay số lẻ.",
-      "modelAnswer": "Nêu được bước hỏi và nhận giá trị n từ bàn phím (lệnh \"hỏi ... và đợi\") (0,25 điểm).\n Nêu được điều kiện kiểm tra n chia lấy dư cho 2 bằng 0 (0,25 điểm).\nNêu được dùng rẽ nhánh dạng đầy đủ \"nếu ... thì ... nếu không thì\" (0,25 điểm).\nNêu được nhánh đúng thông báo \"số chẵn\", nhánh sai thông báo \"số lẻ\" (0,25 điểm)."
+      "modelAnswer": "Nêu được bước hỏi và nhận giá trị n từ bàn phím (lệnh \"hỏi ... và đợi\") (0,25 điểm).\n Nêu được điều kiện kiểm tra n chia lấy dư cho 2 bằng 0 (0,25 điểm).\nNêu được dùng rẽ nhánh dạng đầy đủ \"nếu ... thì ... nếu không thì\" (0,25 điểm).\nNêu được nhánh đúng thông báo \"số chẵn\", nhánh sai thông báo \"số lẻ\" (0,25 điểm).",
+      "translations": {
+        "en": {
+          "context": "Describe the algorithm (by listing the steps) and the Scratch blocks needed to write a program that inputs an integer n from the keyboard and reports whether n is even or odd.",
+          "subItems": [],
+          "modelAnswer": "Include the step to prompt and receive value n from the keyboard (\"ask ... and wait\" block) (0.25 pts).\nInclude checking the condition whether n mod 2 equals 0 (0.25 pts).\nUse the full branching block \"if ... then ... else\" (0.25 pts).\nOutput \"even\" in the true branch and \"odd\" in the false branch (0.25 pts)."
+        }
+      }
     }
   ]
-};
+}
 }));
