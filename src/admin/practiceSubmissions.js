@@ -1,5 +1,16 @@
 export const FINAL_PERIOD_CUTOFF = '2026-12-05';
 
+export function getPracticeAttemptKey(row) {
+  const direct = String(row?.id || row?._queueId || '').trim();
+  if (direct) return direct;
+  const studentId = String(row?.studentId || row?.studentCode || '').trim();
+  const submittedAt = String(row?.submittedAt || '').trim();
+  if (studentId && submittedAt) {
+    return `${Number(row?.grade) || ''}|${String(row?.studentClass || '').trim()}|${studentId}|${submittedAt}`;
+  }
+  return '';
+}
+
 export function getRecordPeriod(row) {
   if (row?.examPeriod === 'final') return 'final';
   if (row?.examPeriod === 'midterm') return 'midterm';

@@ -500,6 +500,37 @@ export function useAdminController() {
     window.AsianSchoolAuth.signOut().finally(() => window.location.reload());
   };
 
+  const handleToggleExcludePracticeAttempt = (attemptKey, meta = {}) => {
+    const cleanKey = String(attemptKey || '').trim();
+    if (!cleanKey) return;
+    const latestCfg = (typeof window !== 'undefined' && window.AsianSchoolStorage?.getConfig?.()) || config || {};
+    const currentMap = latestCfg.excludedPracticeAttemptIds && typeof latestCfg.excludedPracticeAttemptIds === 'object'
+      ? latestCfg.excludedPracticeAttemptIds
+      : {};
+    const nextMap = { ...currentMap };
+    const willExclude = !nextMap[cleanKey];
+    if (willExclude) {
+      nextMap[cleanKey] = true;
+    } else {
+      delete nextMap[cleanKey];
+    }
+    try {
+      const updated = window.AsianSchoolStorage?.saveConfig?.({ excludedPracticeAttemptIds: nextMap });
+      setConfig(updated || { ...latestCfg, excludedPracticeAttemptIds: nextMap });
+    } catch {
+      setConfig({ ...latestCfg, excludedPracticeAttemptIds: nextMap });
+    }
+    const labelName = meta.studentName ? ` của ${meta.studentName}` : '';
+    const labelScore = meta.score !== undefined && meta.score !== null ? ` (${meta.score}đ)` : '';
+    showToast(
+      willExclude
+        ? `Đã bỏ lượt làm${labelName}${labelScore}. Nhấn "Tính Lại Quy_Doi_KTTX (Sheets)" nếu cần đồng bộ sang Google Sheets.`
+        : `Đã khôi phục lượt làm${labelName}${labelScore} vào bảng quy đổi KTTX.`,
+      willExclude ? 'info' : 'success',
+      willExclude ? 'Đã Bỏ Lượt Làm' : 'Đã Khôi Phục Lượt Làm'
+    );
+  };
+
   // Filtered submissions
   const filteredSubmissions = useMemo(() => {
     const list = submissionRows(submissions, practiceSubs, practiceAttempts).filter(s => {
@@ -719,6 +750,7 @@ export function useAdminController() {
     handleSyncAllGoogleDrive,
     handleRetryPracticeSync,
     handleRebuildKttxSheets,
+    handleToggleExcludePracticeAttempt,
     handlePurgeExamData,
     filteredSubmissions,
     currentAnswerData,

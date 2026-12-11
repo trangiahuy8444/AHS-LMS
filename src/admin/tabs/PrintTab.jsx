@@ -1,7 +1,7 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useAdmin } from '../AdminContext.js';
 import { getStudentsByClass, verifyStudentLms } from '../../core/roster-data.js';
-import { submissionRows, getRecordPeriod } from '../practiceSubmissions.js';
+import { submissionRows, getRecordPeriod, getPracticeAttemptKey } from '../practiceSubmissions.js';
 
 export default function PrintTab() {
   const {
@@ -21,16 +21,45 @@ export default function PrintTab() {
     handleAdminConfirmBatchScores,
     handleExportStudentHtml,
     handleRebuildKttxSheets,
+    handleToggleExcludePracticeAttempt,
     isSyncingDrive = false,
     config = {},
     setConfig
   } = useAdmin();
 
+  const [expandedStudentKey, setExpandedStudentKey] = useState(null);
   const activePeriod = printPeriod === 'midterm' ? 'midterm' : 'final';
   const kttxDeductions = useMemo(
     () => (config && config.kttxDeductions && typeof config.kttxDeductions === 'object' ? config.kttxDeductions : {}),
     [config]
   );
+  const excludedPracticeAttemptIds = useMemo(
+    () => (config && config.excludedPracticeAttemptIds && typeof config.excludedPracticeAttemptIds === 'object' ? config.excludedPracticeAttemptIds : {}),
+    [config]
+  );
+
+  const toggleExcludeAttempt = (attemptKey, meta = {}) => {
+    if (typeof handleToggleExcludePracticeAttempt === 'function') {
+      handleToggleExcludePracticeAttempt(attemptKey, meta);
+      return;
+    }
+    const cleanKey = String(attemptKey || '').trim();
+    if (!cleanKey) return;
+    const nextMap = { ...excludedPracticeAttemptIds };
+    if (nextMap[cleanKey]) {
+      delete nextMap[cleanKey];
+    } else {
+      nextMap[cleanKey] = true;
+    }
+    try {
+      const updated = window.AsianSchoolStorage?.saveConfig?.({ excludedPracticeAttemptIds: nextMap });
+      if (setConfig) {
+        setConfig(updated || { ...config, excludedPracticeAttemptIds: nextMap });
+      }
+    } catch {
+      if (setConfig) setConfig({ ...config, excludedPracticeAttemptIds: nextMap });
+    }
+  };
 
   const handleUpdateDeduction = (gradeVal, studentId, rawVal) => {
     const cleanId = String(studentId || '').trim();
@@ -94,55 +123,83 @@ export default function PrintTab() {
       const hasDuration = sub.durationSeconds !== undefined && sub.durationSeconds !== null && sub.durationSeconds !== '' && Number.isFinite(Number(sub.durationSeconds));
       const durationSec = hasDuration ? Number(sub.durationSeconds) : null;
       const violations = Number(sub.violations || 0) || 0;
+      const attemptKey = getPracticeAttemptKey(sub);
+      const isExcluded = Boolean(attemptKey && excludedPracticeAttemptIds[attemptKey]);
       const isFast = hasDuration && durationSec < 120;
       const isViolated = violations > 2;
-      const isValidCk1 = !isFast && !isViolated;
+      const isValidCk1 = !isExcluded && !isFast && !isViolated;
 
-      const existing = map.get(key);
-      if (!existing) {
-        map.set(key, {
+      const attemptItem = {
+        attemptKey,
+        id: sub.id || '',
+        score: pts,
+        correctCount: sub.correctCount,
+        totalQuestions: sub.totalQuestions,
+        durationSeconds: durationSec,
+        durationFormatted: sub.durationFormatted || (hasDuration ? `${Math.floor(durationSec / 60)}p ${String(durationSec % 60).padStart(2, '0')}s` : '—'),
+        violations,
+        submittedAt: sub.submittedAt || '',
+        isExcluded,
+        isFast,
+        isViolated,
+        isValidCk1,
+        raw: sub
+      };
+
+      let entry = map.get(key);
+      if (!entry) {
+        entry = {
           ...sub,
-          bestScore: pts,
-          scores: [pts],
-          validScores: isValidCk1 ? [pts] : [],
-          invalidFastCount: isFast ? 1 : 0,
-          invalidViolationCount: isViolated ? 1 : 0,
-          recordCount: 1,
-          maxReportedAttempts: reportedAttempts,
-          latestSubmittedAt: sub.submittedAt || '',
-          allIds: sub.id ? [sub.id] : []
-        });
+          bestScore: 0,
+          hasActiveScore: false,
+          bestActiveSub: null,
+          scores: [],
+          validScores: [],
+          attemptsList: [],
+          invalidFastCount: 0,
+          invalidViolationCount: 0,
+          excludedCount: 0,
+          recordCount: 0,
+          maxReportedAttempts: 0,
+          latestSubmittedAt: '',
+          fallbackSubmittedAt: sub.submittedAt || '',
+          allIds: []
+        };
+        map.set(key, entry);
+      }
+      entry.attemptsList.push(attemptItem);
+      if (sub.id && !entry.allIds.includes(sub.id)) entry.allIds.push(sub.id);
+      if (sub.submittedAt && (!entry.fallbackSubmittedAt || String(sub.submittedAt) > String(entry.fallbackSubmittedAt))) {
+        entry.fallbackSubmittedAt = sub.submittedAt;
+      }
+
+      if (isExcluded) {
+        entry.excludedCount += 1;
       } else {
-        existing.scores.push(pts);
-        if (isValidCk1) existing.validScores.push(pts);
-        if (isFast) existing.invalidFastCount += 1;
-        if (isViolated) existing.invalidViolationCount += 1;
-        existing.recordCount += 1;
-        existing.maxReportedAttempts = Math.max(existing.maxReportedAttempts, reportedAttempts);
-        if (sub.id && !existing.allIds.includes(sub.id)) existing.allIds.push(sub.id);
-        if (sub.submittedAt && (!existing.latestSubmittedAt || String(sub.submittedAt) > String(existing.latestSubmittedAt))) {
-          existing.latestSubmittedAt = sub.submittedAt;
+        entry.scores.push(pts);
+        if (isValidCk1) entry.validScores.push(pts);
+        if (isFast) entry.invalidFastCount += 1;
+        if (isViolated) entry.invalidViolationCount += 1;
+        entry.recordCount += 1;
+        entry.maxReportedAttempts = Math.max(entry.maxReportedAttempts, reportedAttempts);
+        if (sub.submittedAt && (!entry.latestSubmittedAt || String(sub.submittedAt) > String(entry.latestSubmittedAt))) {
+          entry.latestSubmittedAt = sub.submittedAt;
         }
-        if (pts >= existing.bestScore) {
-          map.set(key, {
-            ...sub,
-            bestScore: pts,
-            scores: existing.scores,
-            validScores: existing.validScores,
-            invalidFastCount: existing.invalidFastCount,
-            invalidViolationCount: existing.invalidViolationCount,
-            recordCount: existing.recordCount,
-            maxReportedAttempts: existing.maxReportedAttempts,
-            latestSubmittedAt: existing.latestSubmittedAt,
-            allIds: existing.allIds
-          });
+        if (!entry.hasActiveScore || pts >= entry.bestScore) {
+          entry.hasActiveScore = true;
+          entry.bestScore = pts;
+          entry.bestActiveSub = sub;
         }
       }
     });
     return Array.from(map.values())
       .map(entry => {
         const key = String(entry.studentId || '').trim();
-        const gradeVal = Number(String(entry.grade || String(printClass || '').split('/')[0] || '').trim()) || 0;
+        const baseSub = entry.bestActiveSub || entry;
+        const zeroedIfAllExcluded = entry.hasActiveScore
+          ? {}
+          : { score: 0, finalScore: 0, mcqPoints: 0, correctCount: undefined };
+        const gradeVal = Number(String(baseSub.grade || String(printClass || '').split('/')[0] || '').trim()) || 0;
         const deductionRaw = kttxDeductions[`${gradeVal}|${key}`] ?? kttxDeductions[key] ?? 0;
         const deductions = Math.max(0, Math.min(10, Math.round(Number(deductionRaw) || 0)));
         const requiredAttempts = 4 + deductions;
@@ -155,11 +212,28 @@ export default function PrintTab() {
         const avgTop4 = topAll4.length > 0
           ? Math.round((topAll4.reduce((sum, v) => sum + v, 0) / topAll4.length) * 10) / 10
           : 0;
-        const totalAttempts = activePeriod === 'final'
-          ? (entry.recordCount > 1 ? entry.recordCount : Math.max(entry.recordCount, entry.maxReportedAttempts))
-          : Math.max(entry.recordCount, entry.maxReportedAttempts);
+        const sortedAttempts = entry.attemptsList.slice().sort((a, b) => {
+          const cmp = String(a.submittedAt || '').localeCompare(String(b.submittedAt || ''));
+          return cmp !== 0 ? cmp : String(a.attemptKey || '').localeCompare(String(b.attemptKey || ''));
+        });
+        const totalAttempts = entry.excludedCount > 0
+          ? entry.recordCount
+          : (activePeriod === 'final'
+              ? (entry.recordCount > 1 ? entry.recordCount : Math.max(entry.recordCount, entry.maxReportedAttempts))
+              : Math.max(entry.recordCount, entry.maxReportedAttempts));
         return {
-          ...entry,
+          ...baseSub,
+          ...zeroedIfAllExcluded,
+          bestScore: entry.hasActiveScore ? entry.bestScore : 0,
+          scores: entry.scores,
+          validScores: entry.validScores,
+          attemptsList: sortedAttempts,
+          invalidFastCount: entry.invalidFastCount,
+          invalidViolationCount: entry.invalidViolationCount,
+          excludedCount: entry.excludedCount,
+          recordCount: entry.recordCount,
+          maxReportedAttempts: entry.maxReportedAttempts,
+          allIds: entry.allIds,
           gradeVal,
           deductions,
           requiredAttempts,
@@ -168,7 +242,7 @@ export default function PrintTab() {
           kttxColLabel: gradeVal === 10 ? 'KTTX 3' : 'KTTX 2',
           avgTop4,
           totalAttempts,
-          submittedAt: entry.latestSubmittedAt || entry.submittedAt
+          submittedAt: entry.latestSubmittedAt || entry.fallbackSubmittedAt || baseSub.submittedAt
         };
       })
       .sort((a, b) => {
@@ -177,7 +251,7 @@ export default function PrintTab() {
         if (posA !== posB) return posA - posB;
         return (a.studentId || '').localeCompare(b.studentId || '', undefined, { numeric: true });
       });
-  }, [practiceSubs, practiceAttempts, printClass, activePeriod, classRoster, kttxDeductions]);
+  }, [practiceSubs, practiceAttempts, printClass, activePeriod, classRoster, kttxDeductions, excludedPracticeAttemptIds]);
 
   const formatConfirmedTime = (val) => {
     if (!val) return '';
@@ -257,6 +331,7 @@ export default function PrintTab() {
       'Tong Luot Nop',
       'Loai (<2p)',
       'Loai (>2 VP)',
+      'Admin Bo Luot',
       'Diem Cao Nhat',
       'Diem TB Quy Doi KTTX',
       'Trang Thai'
@@ -280,6 +355,7 @@ export default function PrintTab() {
         sub.totalAttempts || 1,
         sub.invalidFastCount || 0,
         sub.invalidViolationCount || 0,
+        sub.excludedCount || 0,
         pts,
         sub.kttxScore,
         statusText
@@ -610,7 +686,7 @@ export default function PrintTab() {
             {activePeriod === 'final' && (
               <div className="no-print print:hidden rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-2.5 text-xs text-indigo-950 flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  <strong>Quy định số lượt KTTX riêng:</strong> Mặc định mỗi HS tính TB <strong>4 lượt hợp lệ</strong> (≥ 2 phút, ≤ 2 vi phạm). Với HS cần làm nhiều hơn (5, 6, 7...), sửa trực tiếp ô <strong>Lượt Y/C</strong> hoặc <strong>Điểm trừ</strong> (mỗi 1 điểm trừ = +1 lượt) — hệ thống tự lưu và đồng bộ khi bấm <em>Tính Lại Quy_Doi_KTTX (Sheets)</em>.
+                  <strong>Quy định số lượt KTTX &amp; lọc lượt sự cố:</strong> Mặc định mỗi HS tính TB <strong>4 lượt hợp lệ</strong> (≥ 2 phút, ≤ 2 vi phạm). Sửa ô <strong>Lượt Y/C</strong> hoặc <strong>Trừ</strong> để tăng số lượt yêu cầu; bấm <strong>📋 Chọn lượt</strong> ở từng HS để bỏ lượt 0 điểm do tắt máy/sự cố (có thể khôi phục bất kỳ lúc nào), rồi bấm <em>Tính Lại Quy_Doi_KTTX (Sheets)</em> để đồng bộ Google Sheets.
                 </span>
               </div>
             )}
@@ -653,40 +729,66 @@ export default function PrintTab() {
                     const matchedRoster = classRoster.find(st => verifyStudentLms(st, sub.studentId) || String(st.studentId).trim() === String(sub.studentId).trim());
                     const sttDisplay = matchedRoster?.stt || (idx + 1);
                     const studentName = getCanonicalName(sub);
+                    const rowExpandKey = `${sub.studentClass || printClass}:${sub.studentId || idx}`;
+                    const isExpanded = expandedStudentKey === rowExpandKey;
+                    const attemptsList = Array.isArray(sub.attemptsList) ? sub.attemptsList : [];
 
                     return (
-                      <tr key={idx} className="text-slate-900">
-                        <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code font-bold">{sttDisplay}</td>
-                        <td className="py-2 px-3 border-r border-slate-300 font-mono-code font-bold text-blue-900">{sub.studentId || '—'}</td>
-                        <td className="py-2 px-3 border-r border-slate-300 font-bold">
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span>{studentName}</span>
-                            {handleExportStudentHtml && (
-                              <button
-                                type="button"
-                                onClick={() => handleExportStudentHtml(sub)}
-                                title="Xuất bài làm của học sinh này (giao diện chốt điểm) ra file HTML để gửi đi"
-                                className="print:hidden no-print px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-[10px] shrink-0 transition"
-                              >
-                                📄 HTML
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code font-bold text-amber-900">
-                          {activePeriod === 'final' ? (
-                            <div className="space-y-0.5">
-                              <div>{sub.validCount}/{sub.requiredAttempts} ({attempts} lượt)</div>
-                              {(sub.invalidFastCount > 0 || sub.invalidViolationCount > 0) && (
-                                <div className="text-[10px] font-normal text-rose-600">
-                                  Loại: {[sub.invalidFastCount > 0 ? `${sub.invalidFastCount} <2p` : '', sub.invalidViolationCount > 0 ? `${sub.invalidViolationCount} >2 VP` : ''].filter(Boolean).join(', ')}
-                                </div>
+                      <React.Fragment key={rowExpandKey}>
+                        <tr className="text-slate-900">
+                          <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code font-bold">{sttDisplay}</td>
+                          <td className="py-2 px-3 border-r border-slate-300 font-mono-code font-bold text-blue-900">{sub.studentId || '—'}</td>
+                          <td className="py-2 px-3 border-r border-slate-300 font-bold">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span>{studentName}</span>
+                              {handleExportStudentHtml && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleExportStudentHtml(sub)}
+                                  title="Xuất bài làm của học sinh này (giao diện chốt điểm) ra file HTML để gửi đi"
+                                  className="print:hidden no-print px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-[10px] shrink-0 transition"
+                                >
+                                  📄 HTML
+                                </button>
                               )}
                             </div>
-                          ) : (
-                            `${attempts} lượt`
-                          )}
-                        </td>
+                          </td>
+                          <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code font-bold text-amber-900">
+                            {activePeriod === 'final' ? (
+                              <div className="space-y-0.5">
+                                <div>{sub.validCount}/{sub.requiredAttempts} ({attempts} lượt)</div>
+                                {(sub.invalidFastCount > 0 || sub.invalidViolationCount > 0) && (
+                                  <div className="text-[10px] font-normal text-rose-600">
+                                    Loại: {[sub.invalidFastCount > 0 ? `${sub.invalidFastCount} <2p` : '', sub.invalidViolationCount > 0 ? `${sub.invalidViolationCount} >2 VP` : ''].filter(Boolean).join(', ')}
+                                  </div>
+                                )}
+                                {sub.excludedCount > 0 && (
+                                  <div className="text-[10px] font-semibold text-amber-700">
+                                    Đã bỏ: {sub.excludedCount} lượt
+                                  </div>
+                                )}
+                              </div>
+                            ) : (
+                              `${attempts} lượt`
+                            )}
+                            {attemptsList.length > 0 && (
+                              <div className="mt-1 print:hidden no-print">
+                                <button
+                                  type="button"
+                                  aria-label={`Chọn lượt làm ${studentName || sub.studentId}`}
+                                  aria-expanded={isExpanded}
+                                  onClick={() => setExpandedStudentKey(isExpanded ? null : rowExpandKey)}
+                                  className={`px-2 py-0.5 rounded border text-[10px] font-semibold transition ${
+                                    isExpanded
+                                      ? 'bg-slate-800 text-white border-slate-800'
+                                      : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                                  }`}
+                                >
+                                  {isExpanded ? '▲ Ẩn lượt' : `📋 Chọn lượt (${attemptsList.length})`}
+                                </button>
+                              </div>
+                            )}
+                          </td>
                         {activePeriod === 'final' && (
                           <td className="py-2 px-2 border-r border-slate-300 text-center">
                             <div className="print:hidden no-print inline-flex items-center gap-1.5">
@@ -762,6 +864,90 @@ export default function PrintTab() {
                           </button>
                         </td>
                       </tr>
+                      {isExpanded && (
+                        <tr className="bg-slate-50/95 print:hidden no-print">
+                          <td colSpan={activePeriod === 'final' ? 11 : 10} className="p-3 border-b border-slate-300">
+                            <div className="rounded-xl border border-slate-300 bg-white overflow-hidden shadow-sm">
+                              <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-800">
+                                <span>Chi tiết {attemptsList.length} lượt làm của {studentName || sub.studentId} ({sub.studentId})</span>
+                                <span className="font-normal text-slate-600">Bấm &ldquo;Bỏ lượt này&rdquo; để loại lượt bị sự cố/tắt máy khỏi quy đổi KTTX (không xóa dữ liệu gốc)</span>
+                              </div>
+                              <table className="w-full text-left text-[11px]">
+                                <thead className="bg-slate-50 text-slate-600 uppercase border-b border-slate-200">
+                                  <tr>
+                                    <th className="py-1.5 px-2.5 text-center">Lần</th>
+                                    <th className="py-1.5 px-2.5">Thời Điểm Nộp</th>
+                                    <th className="py-1.5 px-2.5 text-center">Điểm</th>
+                                    <th className="py-1.5 px-2.5 text-center">Đúng/Tổng</th>
+                                    <th className="py-1.5 px-2.5 text-center">Thời Lượng</th>
+                                    <th className="py-1.5 px-2.5 text-center">Vi Phạm</th>
+                                    <th className="py-1.5 px-2.5 text-center">Trạng Thái</th>
+                                    <th className="py-1.5 px-2.5 text-center">Thao Tác</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                  {attemptsList.map((att, aIdx) => {
+                                    const isZeroAlert = !att.isExcluded && att.score === 0;
+                                    const rowCls = att.isExcluded
+                                      ? 'bg-amber-50/70 text-slate-400'
+                                      : (isZeroAlert ? 'bg-rose-50/60 text-slate-800' : 'text-slate-800');
+                                    const invalidReasons = [];
+                                    if (att.isFast) invalidReasons.push('<2p');
+                                    if (att.isViolated) invalidReasons.push('>2 VP');
+                                    return (
+                                      <tr key={att.attemptKey || aIdx} className={rowCls}>
+                                        <td className="py-1.5 px-2.5 text-center font-mono-code font-bold">#{aIdx + 1}</td>
+                                        <td className="py-1.5 px-2.5 font-mono-code">
+                                          {att.submittedAt ? new Date(att.submittedAt).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'}
+                                        </td>
+                                        <td className={`py-1.5 px-2.5 text-center font-black ${att.isExcluded ? 'line-through text-slate-400' : (att.score === 0 ? 'text-rose-700' : 'text-blue-900')}`}>
+                                          {att.score}
+                                        </td>
+                                        <td className="py-1.5 px-2.5 text-center font-mono-code">
+                                          {att.correctCount !== undefined ? `${att.correctCount}/${att.totalQuestions || (Number(sub.grade) === 10 ? 19 : 28)}` : '—'}
+                                        </td>
+                                        <td className="py-1.5 px-2.5 text-center font-mono-code">{att.durationFormatted}</td>
+                                        <td className="py-1.5 px-2.5 text-center font-mono-code">{att.violations}</td>
+                                        <td className="py-1.5 px-2.5 text-center">
+                                          {att.isExcluded ? (
+                                            <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold border border-amber-300">
+                                              🚫 Admin đã bỏ
+                                            </span>
+                                          ) : att.isValidCk1 ? (
+                                            <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-bold border border-emerald-200">
+                                              ✓ Hợp lệ
+                                            </span>
+                                          ) : (
+                                            <span className="inline-block px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold border border-rose-200">
+                                              Loại ({invalidReasons.join(', ')})
+                                            </span>
+                                          )}
+                                        </td>
+                                        <td className="py-1.5 px-2.5 text-center">
+                                          <button
+                                            type="button"
+                                            disabled={!att.attemptKey}
+                                            onClick={() => toggleExcludeAttempt(att.attemptKey, { studentName, score: att.score })}
+                                            aria-label={att.isExcluded ? `Khôi phục lượt ${aIdx + 1} của ${studentName || sub.studentId}` : `Bỏ lượt ${aIdx + 1} của ${studentName || sub.studentId}`}
+                                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition ${
+                                              att.isExcluded
+                                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'
+                                                : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                                            }`}
+                                          >
+                                            {att.isExcluded ? '↩️ Khôi phục' : '🚫 Bỏ lượt này'}
+                                          </button>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                      </React.Fragment>
                     );
                   })
                 )}

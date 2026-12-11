@@ -99,7 +99,8 @@
       '10/15': 'practice_only',
       '10/16': 'practice_only'
     },
-    kttxDeductions: {}
+    kttxDeductions: {},
+    excludedPracticeAttemptIds: {}
   };
 
   function isRecoveredAssessmentRecord(sub) {
@@ -2037,6 +2038,10 @@
           token: (cfg.googleDriveWebhookToken || '').trim(),
           submission: formattedSub,
           answers: subDoc.answers || null,
+          ...(isPractice ? {
+            kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
+            excludedPracticeAttemptIds: cfg.excludedPracticeAttemptIds && typeof cfg.excludedPracticeAttemptIds === 'object' ? cfg.excludedPracticeAttemptIds : {}
+          } : {}),
           syncedAt: new Date().toISOString()
         };
         const res = await this.postToWebhook(url, payload);
@@ -2060,6 +2065,7 @@
           token: (cfg.googleDriveWebhookToken || '').trim(),
           submissions: list.map(r => this.formatPracticeRowForSheets({ ...r, mode: 'practice' }, cfg)),
           kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
+          excludedPracticeAttemptIds: cfg.excludedPracticeAttemptIds && typeof cfg.excludedPracticeAttemptIds === 'object' ? cfg.excludedPracticeAttemptIds : {},
           syncedAt: new Date().toISOString()
         };
         const res = await this.postToWebhook(url, payload);
@@ -2084,11 +2090,12 @@
           action: 'rebuild_kttx',
           token: (cfg.googleDriveWebhookToken || '').trim(),
           kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
+          excludedPracticeAttemptIds: cfg.excludedPracticeAttemptIds && typeof cfg.excludedPracticeAttemptIds === 'object' ? cfg.excludedPracticeAttemptIds : {},
           timestamp: new Date().toISOString()
         };
         const res = await this.postToWebhook(url, payload);
         if (res && res.success) {
-          this.logAudit('Tính lại KTTX trên Sheets', 'Đã gửi yêu cầu tính lại bảng Tong_Hop_On_Tap & Quy_Doi_KTTX kèm điểm trừ/số lượt yêu cầu.');
+          this.logAudit('Tính lại KTTX trên Sheets', 'Đã gửi yêu cầu tính lại bảng Tong_Hop_On_Tap & Quy_Doi_KTTX kèm điểm trừ/số lượt yêu cầu và danh sách bỏ lượt làm.');
           return {
             success: true,
             message: res.data?.message || 'Đã tính lại bảng Tong_Hop_On_Tap và Quy_Doi_KTTX trên Google Sheets!'
@@ -2508,6 +2515,7 @@
           submissions: examSubs,
           practiceSubmissions: practiceSubs,
           kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
+          excludedPracticeAttemptIds: cfg.excludedPracticeAttemptIds && typeof cfg.excludedPracticeAttemptIds === 'object' ? cfg.excludedPracticeAttemptIds : {},
           jsonContent: JSON.stringify(all, null, 2),
           csvContent: this.exportSubmissionsCSV(),
           timestamp: new Date().toISOString()

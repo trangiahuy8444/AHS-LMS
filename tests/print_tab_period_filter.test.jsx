@@ -245,4 +245,81 @@ describe('Phân tách dữ liệu Giữa HK1 và Cuối HK1 trong PrintTab', () 
     expect(screen.getByText('BẢNG TỔNG HỢP ĐIỂM KIỂM TRA ĐÁNH GIÁ GIỮA HỌC KỲ 1')).toBeTruthy();
     expect(screen.getByText('Thí Sinh Giữa HK1')).toBeTruthy();
   });
+
+  it('Admin có thể chọn bỏ lượt làm 0 điểm do tắt máy/sự cố và khôi phục lại ngay trong PrintTab', () => {
+    const attemptsWithZeroGlitch = [
+      {
+        id: 'prac_ck1_3',
+        mode: 'practice',
+        grade: 8,
+        studentClass: '8/19',
+        studentId: '819002',
+        fullName: 'Học Sinh Cuối HK1',
+        score: 7,
+        finalScore: 7,
+        durationSeconds: 180,
+        violations: 0,
+        submittedAt: '2026-12-06T05:00:00.000Z'
+      },
+      {
+        id: 'prac_ck1_zero_crash',
+        mode: 'practice',
+        grade: 8,
+        studentClass: '8/19',
+        studentId: '819002',
+        fullName: 'Học Sinh Cuối HK1',
+        score: 0,
+        finalScore: 0,
+        correctCount: 0,
+        totalQuestions: 28,
+        durationSeconds: 300,
+        violations: 0,
+        submittedAt: '2026-12-06T05:30:00.000Z'
+      }
+    ];
+
+    const { rerender } = render(<PrintTabHarness initialType="practice" initialPeriod="final" extraAttempts={attemptsWithZeroGlitch} />);
+    expect(screen.getByText('4/4 (4 lượt)')).toBeTruthy();
+    expect(screen.getByText('✓ Đủ KTTX 2 (4/4)')).toBeTruthy();
+    expect(screen.getByText('6')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Chọn lượt làm Học Sinh Cuối HK1/i }));
+    // Lượt 4 (theo thứ tự thời gian) là lượt 0 điểm lúc 05:30Z
+    fireEvent.click(screen.getByRole('button', { name: /Bỏ lượt 4 của Học Sinh Cuối HK1/i }));
+
+    expect(screen.getByText('3/4 (3 lượt)')).toBeTruthy();
+    expect(screen.getByText('Đã bỏ: 1 lượt')).toBeTruthy();
+    expect(screen.getByText('Thiếu 1 lượt (3/4)')).toBeTruthy();
+
+    // Khi HS làm bù thêm 1 lượt 8 điểm mới -> TB top 4 = (9+8+8+7)/4 = 8 (không bị lượt 0 điểm đã bỏ ảnh hưởng)
+    rerender(
+      <PrintTabHarness
+        initialType="practice"
+        initialPeriod="final"
+        extraAttempts={[
+          ...attemptsWithZeroGlitch,
+          {
+            id: 'prac_ck1_makeup',
+            mode: 'practice',
+            grade: 8,
+            studentClass: '8/19',
+            studentId: '819002',
+            fullName: 'Học Sinh Cuối HK1',
+            score: 8,
+            finalScore: 8,
+            durationSeconds: 210,
+            violations: 0,
+            submittedAt: '2026-12-06T06:00:00.000Z'
+          }
+        ]}
+      />
+    );
+    expect(screen.getByText('4/4 (4 lượt)')).toBeTruthy();
+    expect(screen.getByText('✓ Đủ KTTX 2 (4/4)')).toBeTruthy();
+    expect(screen.getAllByText('8').length).toBeGreaterThanOrEqual(1);
+
+    // Khôi phục lại lượt đã bỏ -> tổng lại về 5 lượt
+    fireEvent.click(screen.getByRole('button', { name: /Khôi phục lượt 4 của Học Sinh Cuối HK1/i }));
+    expect(screen.getByText('5/4 (5 lượt)')).toBeTruthy();
+  });
 });

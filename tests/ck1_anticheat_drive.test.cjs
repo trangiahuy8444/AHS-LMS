@@ -579,3 +579,138 @@ test('savePracticeAttemptsBatch bỏ qua ghi localStorage khi > 200 lượt như
   assert.strictEqual(retryRes.pushed, 3, 'retryPracticeQueueSync phải gửi đủ cả 3 dòng đã tích lũy');
   assert.strictEqual(sentActions[0], 'sync_practice_batch');
 });
+
+test('excludedPracticeAttemptIds được gửi trong rebuildKttx/syncAll và Apps Script bỏ qua lượt bị admin đánh dấu khi tính Quy_Doi_KTTX', async () => {
+  const store = new Map();
+  const localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k)
+  };
+  const win = { AsianSchoolExamTiming: require('../src/core/exam-timing.js'), addEventListener() {} };
+  const ctx = { window: win, self: win, localStorage, console, Date, Math, Map, Set, JSON, require, setTimeout, clearTimeout };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/normalize.js'), 'utf8'), ctx);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/storage-service.js'), 'utf8'), ctx);
+  const svc = win.AsianSchoolStorage;
+
+  const sentPayloads = [];
+  svc.saveConfig({
+    googleDriveWebhookUrl: 'https://script.google.com/macros/s/test/exec',
+    excludedPracticeAttemptIds: { prac_zero_1: true }
+  });
+  svc.postToWebhook = async (_url, payload) => {
+    sentPayloads.push(payload);
+    return { success: true, data: { success: true, message: 'OK' } };
+  };
+
+  await svc.rebuildKttxOnGoogleSheets();
+  assert.strictEqual(sentPayloads[0].action, 'rebuild_kttx');
+  assert.strictEqual(sentPayloads[0].excludedPracticeAttemptIds.prac_zero_1, true);
+
+  await svc.syncAllToGoogleDrive();
+  assert.strictEqual(sentPayloads[1].action, 'sync_all');
+  assert.strictEqual(sentPayloads[1].excludedPracticeAttemptIds.prac_zero_1, true);
+
+  // Chạy trực tiếp mã Apps Script trong DriveSyncCard.jsx để kiểm chứng bỏ qua & khôi phục
+  const jsx = fs.readFileSync(path.join(__dirname, '../src/admin/config/DriveSyncCard.jsx'), 'utf8');
+  const startMarker = '{`/**';
+  const endMarker = '`}\n';
+  const sIdx = jsx.indexOf(startMarker);
+  const eIdx = jsx.indexOf(endMarker, sIdx);
+  assert.ok(sIdx >= 0 && eIdx > sIdx);
+  const appsScriptCode = jsx.slice(sIdx + 2, eIdx);
+
+  const sheets = new Map();
+  const makeSheet = (name) => {
+    const grid = [];
+    const chain = { setFontWeight: () => chain, setBackground: () => chain, setFontColor: () => chain };
+    return {
+      _name: name,
+      getLastRow: () => {
+        while (grid.length > 0 && grid[grid.length - 1].every(v => v === '' || v === undefined)) grid.pop();
+        return grid.length;
+      },
+      getLastColumn: () => grid.reduce((m, r) => Math.max(m, r.length), 0),
+      appendRow: (row) => grid.push([...row]),
+      setFrozenRows: () => {},
+      getRange: (row, col, numRows = 1, numCols = 1) => ({
+        ...chain,
+        getValues: () => Array.from({ length: numRows }, (_, r) =>
+          Array.from({ length: numCols }, (_, c) => {
+            const v = (grid[row - 1 + r] || [])[col - 1 + c];
+            return v === undefined ? '' : v;
+          })
+        ),
+        setValues: (vals) => {
+          for (let r = 0; r < vals.length; r++) {
+            const rr = row - 1 + r;
+            while (grid.length <= rr) grid.push([]);
+            for (let c = 0; c < vals[r].length; c++) grid[rr][col - 1 + c] = vals[r][c];
+          }
+          return chain;
+        },
+        clearContent: () => {
+          for (let r = 0; r < numRows; r++) {
+            const rr = row - 1 + r;
+            if (grid[rr]) for (let c = 0; c < numCols; c++) grid[rr][col - 1 + c] = '';
+          }
+          while (grid.length > 0 && grid[grid.length - 1].every(v => v === '' || v === undefined)) grid.pop();
+          return chain;
+        }
+      })
+    };
+  };
+  const fakeSs = {
+    getName: () => 'AHS_BangDiem_2026',
+    getUrl: () => 'https://example.com',
+    getSheetByName: (n) => sheets.get(n) || null,
+    insertSheet: (n) => { const s = makeSheet(n); sheets.set(n, s); return s; }
+  };
+  const propsStore = new Map();
+  const gsCtx = {
+    Date, Math, JSON, String, Number, Boolean, Array, Object, RegExp, Error,
+    Logger: { log() {} },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => propsStore.get(k) || '',
+        setProperty: (k, v) => propsStore.set(k, String(v))
+      })
+    },
+    Utilities: { formatDate: () => '2026_12_11_0800' },
+    SpreadsheetApp: { getActiveSpreadsheet: () => fakeSs, create: () => fakeSs, open: () => fakeSs },
+    DriveApp: { getFilesByName: () => ({ hasNext: () => false }), getFoldersByName: () => ({ hasNext: () => false }), createFolder: () => ({ createFile() {} }) },
+    ContentService: { MimeType: { JSON: 'application/json' }, createTextOutput: (t) => ({ _text: t, setMimeType() { return this; } }) }
+  };
+  vm.runInNewContext(appsScriptCode, gsCtx);
+  gsCtx.initSheet();
+
+  const callGs = (payload) => JSON.parse(gsCtx.doPost({ postData: { contents: JSON.stringify(payload) } })._text);
+  const resAdd = callGs({
+    action: 'sync_practice_batch',
+    submissions: [
+      { id: 'prac_ok_1', studentId: '14170001', fullName: 'Nguyen A', grade: 10, studentClass: '10/15', attemptNumber: 1, finalScore: 8, mcqPoints: 5.6, durationSeconds: 200, violations: 0, submittedAt: '2026-12-10T01:00:00Z', examPeriod: 'final' },
+      { id: 'prac_ok_2', studentId: '14170001', fullName: 'Nguyen A', grade: 10, studentClass: '10/15', attemptNumber: 2, finalScore: 9, mcqPoints: 6.3, durationSeconds: 210, violations: 0, submittedAt: '2026-12-10T01:10:00Z', examPeriod: 'final' },
+      { id: 'prac_ok_3', studentId: '14170001', fullName: 'Nguyen A', grade: 10, studentClass: '10/15', attemptNumber: 3, finalScore: 7, mcqPoints: 4.9, durationSeconds: 220, violations: 0, submittedAt: '2026-12-10T01:20:00Z', examPeriod: 'final' },
+      { id: 'prac_zero_1', studentId: '14170001', fullName: 'Nguyen A', grade: 10, studentClass: '10/15', attemptNumber: 4, finalScore: 0, mcqPoints: 0, durationSeconds: 300, violations: 0, submittedAt: '2026-12-10T01:30:00Z', examPeriod: 'final' }
+    ],
+    excludedPracticeAttemptIds: { prac_zero_1: true }
+  });
+  assert.strictEqual(resAdd.success, true);
+  assert.strictEqual(sheets.get('On_Tap_De_Cuong').getLastRow(), 5, 'Nhật ký gốc On_Tap_De_Cuong vẫn giữ đủ 4 dòng');
+
+  const kttxRowExcluded = sheets.get('Quy_Doi_KTTX').getRange(2, 1, 1, 12).getValues()[0];
+  assert.strictEqual(kttxRowExcluded[7], 3, 'Quy_Doi_KTTX chỉ đếm 3 lượt hợp lệ khi prac_zero_1 bị bỏ');
+  assert.strictEqual(kttxRowExcluded[8], 3, 'Tổng nộp tính KTTX là 3 khi prac_zero_1 bị bỏ');
+
+  const tongHopExcluded = sheets.get('Tong_Hop_On_Tap').getRange(2, 1, 1, 14).getValues()[0];
+  assert.strictEqual(tongHopExcluded[5], 3, 'Tong_Hop_On_Tap chỉ tổng hợp 3 lượt khi prac_zero_1 bị bỏ');
+
+  // Kiểm chứng tinhLaiQuyDoiKTTX thủ công trên Sheets vẫn nhớ danh sách bỏ từ PropertiesService
+  gsCtx.tinhLaiQuyDoiKTTX();
+  assert.strictEqual(sheets.get('Quy_Doi_KTTX').getRange(2, 1, 1, 12).getValues()[0][7], 3);
+
+  // Khôi phục lại prac_zero_1 bằng excludedPracticeAttemptIds rỗng
+  callGs({ action: 'rebuild_kttx', excludedPracticeAttemptIds: {} });
+  const kttxRowRestored = sheets.get('Quy_Doi_KTTX').getRange(2, 1, 1, 12).getValues()[0];
+  assert.strictEqual(kttxRowRestored[7], 4, 'Khi bỏ đánh dấu loại, Quy_Doi_KTTX khôi phục đủ 4 lượt');
+});

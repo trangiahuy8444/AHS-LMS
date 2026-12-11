@@ -7,12 +7,14 @@ import ExamMatrixResultsExport from '../components/ExamMatrixResultsExport.jsx';
 import ClassGradingStatusBar from '../components/ClassGradingStatusBar.jsx';
 import '../../core/exam-timing.js';
 import { generateSubmissionReviewHtml } from '../../shared/exportSubmissionHtml.js';
+import { getPracticeAttemptKey } from '../practiceSubmissions.js';
 
 export default function SubmissionsTab() {
   const [practiceReview, setPracticeReview] = useState(null);
   const practiceReviewHtml = useMemo(() => practiceReview ? generateSubmissionReviewHtml(practiceReview) : '', [practiceReview]);
   const {
     config,
+    setConfig,
     filterGrade,
     setFilterGrade,
     filterClass,
@@ -38,8 +40,37 @@ export default function SubmissionsTab() {
     handleSetClassReviewMode,
     handleAdminConfirmScore,
     handleAdminConfirmBatchScores,
-    handleExportStudentHtml
+    handleExportStudentHtml,
+    handleToggleExcludePracticeAttempt
   } = useAdmin();
+
+  const excludedPracticeAttemptIds = useMemo(
+    () => (config && config.excludedPracticeAttemptIds && typeof config.excludedPracticeAttemptIds === 'object' ? config.excludedPracticeAttemptIds : {}),
+    [config]
+  );
+
+  const toggleExcludeAttempt = (attemptKey, meta = {}) => {
+    if (typeof handleToggleExcludePracticeAttempt === 'function') {
+      handleToggleExcludePracticeAttempt(attemptKey, meta);
+      return;
+    }
+    const cleanKey = String(attemptKey || '').trim();
+    if (!cleanKey) return;
+    const nextMap = { ...excludedPracticeAttemptIds };
+    if (nextMap[cleanKey]) {
+      delete nextMap[cleanKey];
+    } else {
+      nextMap[cleanKey] = true;
+    }
+    try {
+      const updated = window.AsianSchoolStorage?.saveConfig?.({ excludedPracticeAttemptIds: nextMap });
+      if (setConfig) {
+        setConfig(updated || { ...config, excludedPracticeAttemptIds: nextMap });
+      }
+    } catch {
+      if (setConfig) setConfig({ ...config, excludedPracticeAttemptIds: nextMap });
+    }
+  };
 
   const savedRows = [...(submissions || []), ...(practiceSubs || [])];
   const progressClasses = filterClass !== 'all' ? [filterClass] : [...new Set([
@@ -310,10 +341,13 @@ export default function SubmissionsTab() {
                   const matchedRoster = sub.studentClass ? getStudentsByClass(sub.studentClass)?.find(st => verifyStudentLms(st, sub.studentId) || String(st.studentId).trim() === String(sub.studentId).trim()) : null;
                   const sttDisplay = (filterClass !== 'all' && matchedRoster) ? matchedRoster.stt : (idx + 1);
                   const confirmedTime = formatConfirmedTime(sub.scoreConfirmedAt);
+                  const practiceKey = sub.mode === 'practice' ? getPracticeAttemptKey(sub) : '';
+                  const isExcludedPractice = Boolean(practiceKey && excludedPracticeAttemptIds[practiceKey]);
+                  const studentDisplayName = getCanonicalName(sub);
                   return (
-                    <tr key={`${sub.mode}:${sub.id || idx}`} className="hover:bg-slate-50 transition">
+                    <tr key={`${sub.mode}:${sub.id || idx}`} className={`transition ${isExcludedPractice ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-slate-50'}`}>
                       <td className="py-3 px-4 font-mono-code text-slate-400 font-bold">{sttDisplay}</td>
-                      <td className="py-3 px-4 font-bold text-slate-900">{getCanonicalName(sub)}</td>
+                      <td className="py-3 px-4 font-bold text-slate-900">{studentDisplayName}</td>
                       <td className="py-3 px-4">
                         <span className="px-2 py-0.5 rounded bg-blue-50 font-bold text-blue-900 border border-blue-200">
                           Lớp {sub.studentClass}
@@ -368,7 +402,15 @@ export default function SubmissionsTab() {
                             )}
                           </div>
                         )}
-                        {sub.mode === 'practice' ? <span className="text-blue-800">Đã lưu ôn tập</span> : sub.isGraded && teacherApproved ? (
+                        {sub.mode === 'practice' ? (
+                          isExcludedPractice ? (
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold border border-amber-300">
+                              🚫 Admin đã bỏ
+                            </span>
+                          ) : (
+                            <span className="text-blue-800">Đã lưu ôn tập</span>
+                          )
+                        ) : sub.isGraded && teacherApproved ? (
                           <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-[10px] font-bold border border-emerald-200">
                             Đã chấm ✓
                           </span>
@@ -425,6 +467,22 @@ export default function SubmissionsTab() {
                             <span>📄</span>
                             <span>Xuất HTML</span>
                           </button>
+                          {sub.mode === 'practice' && practiceKey && (
+                            <button
+                              type="button"
+                              onClick={() => toggleExcludeAttempt(practiceKey, { studentName: studentDisplayName, score: finalScore })}
+                              aria-label={isExcludedPractice ? `Khôi phục lượt ôn tập của ${studentDisplayName || sub.studentId}` : `Bỏ lượt ôn tập của ${studentDisplayName || sub.studentId}`}
+                              title={isExcludedPractice ? 'Khôi phục lượt làm này vào bảng quy đổi KTTX' : 'Bỏ lượt làm này (do tắt máy/sự cố 0 điểm) khỏi bảng quy đổi KTTX'}
+                              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition flex items-center space-x-1 ${
+                                isExcludedPractice
+                                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'
+                                  : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                              }`}
+                            >
+                              <span>{isExcludedPractice ? '↩️' : '🚫'}</span>
+                              <span>{isExcludedPractice ? 'Khôi phục' : 'Bỏ lượt'}</span>
+                            </button>
+                          )}
                           {sub.mode === 'exam' && !isRecoveredAssessment(sub) && <><button
                             type="button"
                             onClick={() => handleResetStudentAttempt(sub.studentId, sub.grade, sub.studentClass, sub.fullName || sub.studentName)}
