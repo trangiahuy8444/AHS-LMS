@@ -198,6 +198,14 @@ describe('Phân tách dữ liệu Giữa HK1 và Cuối HK1 trong PrintTab', () 
 
     const exportBtn = screen.getByRole('button', { name: /Xuất CSV Quy Đổi KTTX Lớp 8\/19/i });
     fireEvent.click(exportBtn);
+
+    const reqAttemptsInput = screen.getByLabelText('Số lượt yêu cầu Học Sinh Cuối HK1');
+    fireEvent.change(reqAttemptsInput, { target: { value: '6' } });
+    expect(deductionInput.value).toBe('2');
+    expect(screen.getByText('4/6 (6 lượt)')).toBeTruthy();
+    // (9 + 8 + 8 + 7) / 6 = 5.333... -> 5.3
+    expect(screen.getByText('5.3')).toBeTruthy();
+    expect(screen.getByText('Thiếu 2 lượt (4/6)')).toBeTruthy();
   });
 
   it('Chuyển sang Ôn Tập Giữa HK1 (Cũ) vẫn xem lại được dữ liệu cũ mà không lẫn Cuối HK1', () => {

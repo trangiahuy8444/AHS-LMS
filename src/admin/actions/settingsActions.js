@@ -6,7 +6,7 @@ export function createSettingsActions(s) {
     lockOnExamViolation, lockOnPracticeViolation, practiceInstantFeedback, preventEarlySubmission, minExamMinutes,
     allowStudentReviewOfficialExam, reminderDurationSeconds,
     googleDriveUrl, googleDriveToken, setIsSyncingDrive, setDriveSyncNotice, setIsTestingDrive,
-    setDriveTestMessage, setHasDownloadedBackup, showDialog } = s;
+    setDriveTestMessage, setHasDownloadedBackup, showDialog, showToast } = s;
 
   // --- CẤU HÌNH THỜI GIAN & TRỘN ĐỀ THI HANDLER ---
 
@@ -112,6 +112,29 @@ export function createSettingsActions(s) {
     setTimeout(() => setDriveSyncNotice(''), 8000);
   };
 
+  const handleRebuildKttxSheets = async () => {
+    if (!googleDriveUrl.trim()) {
+      showDialog('Thiếu URL Webhook', 'Vui lòng nhập URL Webhook Google Drive trước khi tính lại bảng Quy_Doi_KTTX!', 'warning');
+      return { success: false, error: 'Thiếu URL Webhook' };
+    }
+    setIsSyncingDrive(true);
+    setDriveSyncNotice('Đang tính lại bảng Tong_Hop_On_Tap & Quy_Doi_KTTX trên Google Sheets...');
+    const res = window.AsianSchoolStorage?.rebuildKttxOnGoogleSheets
+      ? await window.AsianSchoolStorage.rebuildKttxOnGoogleSheets()
+      : { success: false, error: 'Chức năng tính lại KTTX chưa sẵn sàng.' };
+    setIsSyncingDrive(false);
+    if (res.success) {
+      const msg = res.message || 'Đã tính lại bảng Quy_Doi_KTTX trên Google Sheets!';
+      setDriveSyncNotice(`✅ ${msg}`);
+      if (showToast) showToast(msg, 'success', 'Quy Đổi KTTX');
+    } else {
+      setDriveSyncNotice(`⚠️ Lỗi tính lại bảng Quy_Doi_KTTX: ${res.error}`);
+      if (showToast) showToast(res.error || 'Không thể tính lại bảng Quy_Doi_KTTX.', 'error', 'Quy Đổi KTTX');
+    }
+    setTimeout(() => setDriveSyncNotice(''), 8000);
+    return res;
+  };
+
   const handlePurgeExamData = () => {
     // 1. Tự động tải sao lưu CSV & JSON trước khi thực hiện bất kỳ thao tác nào
     if (s.handleExportCSV) s.handleExportCSV();
@@ -138,5 +161,5 @@ export function createSettingsActions(s) {
     showDialog('✅ Đã Dọn Dẹp Kỳ Thi Thành Công', `Đã xóa an toàn ${res.deletedCount} bài thi cũ sau khi sao lưu đầy đủ.\nHệ thống đã sẵn sàng cho đợt thi mới!`, 'success');
   };
 
-  return { handleSaveExamConfig, handleSaveGoogleDriveUrl, handleTestGoogleDrive, handleSyncAllGoogleDrive, handleRetryPracticeSync, handlePurgeExamData };
+  return { handleSaveExamConfig, handleSaveGoogleDriveUrl, handleTestGoogleDrive, handleSyncAllGoogleDrive, handleRetryPracticeSync, handleRebuildKttxSheets, handlePurgeExamData };
 }

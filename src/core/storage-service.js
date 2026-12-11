@@ -148,13 +148,17 @@
       this.practiceSessionMap = new Map(); // Bộ nhớ phiên ôn tập tạm theo mã LMS (fallback khi không có sessionStorage)
       this._memStore = new Map();
       this._memFailedKeys = new Set();
+      this._practiceAttemptsCache = null;
 
       if (typeof window !== 'undefined') {
         window.addEventListener('storage', (e) => {
           if (e.key) this._memFailedKeys.delete(e.key);
           if (e.key === SUBMISSIONS_KEY) this.notify(this.submissionListeners, this.getSubmissions());
           if (e.key === PRACTICE_SUBMISSIONS_KEY) this.notify(this.practiceSubmissionListeners, this.getPracticeSubmissions());
-          if (e.key === PRACTICE_ATTEMPTS_KEY) this.notify(this.practiceAttemptListeners, this.getPracticeAttempts());
+          if (e.key === PRACTICE_ATTEMPTS_KEY) {
+            this._practiceAttemptsCache = null;
+            this.notify(this.practiceAttemptListeners, this.getPracticeAttempts());
+          }
           if (e.key === LIVE_KEY) this.notify(this.liveListeners, this.getLiveSessions());
           if (e.key === CONFIG_KEY) this.notify(this.configListeners, this.getConfig());
           if (e.key === PROCTOR_CMD_KEY) this.notify(this.cmdListeners, this.getProctorCommandsRaw());
@@ -261,6 +265,7 @@
     }
 
     safeRemoveLocal(key) {
+      if (key === PRACTICE_ATTEMPTS_KEY) this._practiceAttemptsCache = null;
       if (this._memStore) this._memStore.delete(key);
       if (this._memFailedKeys) this._memFailedKeys.delete(key);
       try { localStorage.removeItem(key); } catch {}
@@ -572,8 +577,33 @@
 
     // --- QUẢN LÝ PHIÊN ÔN TẬP THEO MÃ LMS (SESSION SCOPE - KHÔNG LƯU VĨNH VIỄN) ---
 
+    _writePracticeAttempts(rows) {
+      const list = Array.isArray(rows) ? rows : [];
+      this._practiceAttemptsCache = list;
+      if (list.length > 200) {
+        if (this._memFailedKeys) this._memFailedKeys.add(PRACTICE_ATTEMPTS_KEY);
+        if (this._memStore) this._memStore.delete(PRACTICE_ATTEMPTS_KEY);
+        try { localStorage.removeItem(PRACTICE_ATTEMPTS_KEY); } catch {}
+        return false;
+      }
+      try {
+        const serialized = JSON.stringify(list);
+        if (serialized.length > 3.5 * 1024 * 1024) {
+          if (this._memFailedKeys) this._memFailedKeys.add(PRACTICE_ATTEMPTS_KEY);
+          if (this._memStore) this._memStore.delete(PRACTICE_ATTEMPTS_KEY);
+          try { localStorage.removeItem(PRACTICE_ATTEMPTS_KEY); } catch {}
+          return false;
+        }
+        return this.safeSetLocal(PRACTICE_ATTEMPTS_KEY, serialized);
+      } catch {
+        if (this._memFailedKeys) this._memFailedKeys.add(PRACTICE_ATTEMPTS_KEY);
+        return false;
+      }
+    }
+
     getPracticeAttempts(studentId) {
       if (arguments.length === 0) {
+        if (this._practiceAttemptsCache !== null) return this._practiceAttemptsCache.slice();
         try { const rows = JSON.parse(this.safeGetLocal(PRACTICE_ATTEMPTS_KEY) || '[]'); return Array.isArray(rows) ? rows : []; } catch { return []; }
       }
       const key = (studentId || 'anon').trim().toUpperCase();
@@ -596,19 +626,81 @@
       // A legacy summary can be enriched once with the full cloud attempt. Never overwrite saved answers.
       if (idx >= 0 && (rows[idx].answers || !doc.answers)) {
         const old = rows[idx];
-        const sameAttempt = ['grade', 'studentClass', 'studentId', 'submittedAt'].every(k => String(old[k]) === String(doc[k]))
-          && JSON.stringify(old.answers) === JSON.stringify(doc.answers);
-        if (!old.practiceSet && doc.practiceSet && sameAttempt) {
-          rows[idx] = JSON.parse(JSON.stringify({ ...old, practiceSet: doc.practiceSet, ...(old.startedAtMs ? {} : doc.startedAtMs ? { startedAtMs: doc.startedAtMs } : {}) }));
-          this.safeSetLocal(PRACTICE_ATTEMPTS_KEY, JSON.stringify(rows));
-          this.notify(this.practiceAttemptListeners, rows);
+        if (!old.practiceSet && doc.practiceSet) {
+          const sameAttempt = ['grade', 'studentClass', 'studentId', 'submittedAt'].every(k => String(old[k]) === String(doc[k]))
+            && JSON.stringify(old.answers) === JSON.stringify(doc.answers);
+          if (sameAttempt) {
+            rows[idx] = JSON.parse(JSON.stringify({ ...old, practiceSet: doc.practiceSet, ...(old.startedAtMs ? {} : doc.startedAtMs ? { startedAtMs: doc.startedAtMs } : {}) }));
+            this._writePracticeAttempts(rows);
+            this.notify(this.practiceAttemptListeners, rows);
+          }
         }
         return;
       }
       const copy = JSON.parse(JSON.stringify(doc));
       if (idx >= 0) rows[idx] = copy; else rows.unshift(copy);
-      this.safeSetLocal(PRACTICE_ATTEMPTS_KEY, JSON.stringify(rows));
+      this._writePracticeAttempts(rows);
       this.notify(this.practiceAttemptListeners, rows);
+    }
+
+    savePracticeAttemptsBatch(docs) {
+      if (!Array.isArray(docs) || docs.length === 0) return;
+      const rows = this.getPracticeAttempts();
+      const idxById = new Map();
+      rows.forEach((row, i) => {
+        if (row && row.id) idxById.set(row.id, i);
+      });
+      const added = [];
+      const addedById = new Map();
+      let changed = false;
+
+      for (const doc of docs) {
+        if (!doc || !doc.id) continue;
+        const idx = idxById.get(doc.id);
+        if (idx !== undefined) {
+          const old = rows[idx];
+          if (old.answers || !doc.answers) {
+            if (!old.practiceSet && doc.practiceSet) {
+              const sameAttempt = ['grade', 'studentClass', 'studentId', 'submittedAt'].every(k => String(old[k]) === String(doc[k]))
+                && JSON.stringify(old.answers) === JSON.stringify(doc.answers);
+              if (sameAttempt) {
+                rows[idx] = JSON.parse(JSON.stringify({ ...old, practiceSet: doc.practiceSet, ...(old.startedAtMs ? {} : doc.startedAtMs ? { startedAtMs: doc.startedAtMs } : {}) }));
+                changed = true;
+              }
+            }
+            continue;
+          }
+          rows[idx] = JSON.parse(JSON.stringify(doc));
+          changed = true;
+          continue;
+        }
+        const existingAddedIdx = addedById.get(doc.id);
+        if (existingAddedIdx !== undefined) {
+          const old = added[existingAddedIdx];
+          if (old.answers || !doc.answers) {
+            if (!old.practiceSet && doc.practiceSet) {
+              const sameAttempt = ['grade', 'studentClass', 'studentId', 'submittedAt'].every(k => String(old[k]) === String(doc[k]))
+                && JSON.stringify(old.answers) === JSON.stringify(doc.answers);
+              if (sameAttempt) {
+                added[existingAddedIdx] = JSON.parse(JSON.stringify({ ...old, practiceSet: doc.practiceSet, ...(old.startedAtMs ? {} : doc.startedAtMs ? { startedAtMs: doc.startedAtMs } : {}) }));
+                changed = true;
+              }
+            }
+            continue;
+          }
+          added[existingAddedIdx] = JSON.parse(JSON.stringify(doc));
+          changed = true;
+          continue;
+        }
+        addedById.set(doc.id, added.length);
+        added.push(JSON.parse(JSON.stringify(doc)));
+        changed = true;
+      }
+
+      if (!changed) return;
+      const nextRows = added.length > 0 ? [...added.reverse(), ...rows] : rows;
+      this._writePracticeAttempts(nextRows);
+      this.notify(this.practiceAttemptListeners, nextRows);
     }
 
     incrementPracticeAttempt(studentId) {
@@ -762,7 +854,7 @@
       const attempts = this.getPracticeAttempts();
       const filteredAttempts = attempts.filter(s => !targetIds.has(s.id) && !targetIds.has(s._queueId));
       if (filteredAttempts.length !== attempts.length) {
-        this.safeSetLocal(PRACTICE_ATTEMPTS_KEY, JSON.stringify(filteredAttempts));
+        this._writePracticeAttempts(filteredAttempts);
         this.notify(this.practiceAttemptListeners, filteredAttempts);
       }
       return { success: true, count: filtered.length };
@@ -788,7 +880,7 @@
       const attempts = this.getPracticeAttempts();
       const filteredAttempts = attempts.filter(s => !shouldDrop(s));
       if (filteredAttempts.length !== attempts.length) {
-        this.safeSetLocal(PRACTICE_ATTEMPTS_KEY, JSON.stringify(filteredAttempts));
+        this._writePracticeAttempts(filteredAttempts);
         this.notify(this.practiceAttemptListeners, filteredAttempts);
       }
 
@@ -816,7 +908,7 @@
       const filteredAttempts = attempts.filter(s => !matchesPeriod(s));
       const removedAttempts = attempts.length - filteredAttempts.length;
       if (removedAttempts > 0) {
-        this.safeSetLocal(PRACTICE_ATTEMPTS_KEY, JSON.stringify(filteredAttempts));
+        this._writePracticeAttempts(filteredAttempts);
         this.notify(this.practiceAttemptListeners, filteredAttempts);
       }
 
@@ -1635,6 +1727,7 @@
           for (const [key, value] of previous) { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch {} }
           throw error;
         }
+        this._practiceAttemptsCache = detailed;
         this.notify(this.submissionListeners, official);
         this.notify(this.practiceSubmissionListeners, summaries);
         this.notify(this.practiceAttemptListeners, detailed);
@@ -1891,6 +1984,46 @@
       return Number(sub?.grade) === 10 ? 7.75 : 7;
     }
 
+    formatPracticeRowForSheets(subDoc, cfg = this.getConfig()) {
+      const isPractice = subDoc.mode === 'practice';
+      const durationSec = Number.isFinite(Number(subDoc.durationSeconds)) ? Math.max(0, Math.round(Number(subDoc.durationSeconds))) : 0;
+      const durationText = subDoc.durationFormatted
+        || (durationSec > 0 ? `${Math.floor(durationSec / 60)} phút ${String(durationSec % 60).padStart(2, '0')} giây` : (isPractice ? '0 phút 00 giây' : '45 phút'));
+      const startedAt = Number.isFinite(Number(subDoc.startedAtMs))
+        ? new Date(Number(subDoc.startedAtMs)).toISOString()
+        : (subDoc.startedAt || '');
+      const attemptNum = Math.max(1, Number(subDoc.attemptNumber) || 1);
+      return {
+        id: subDoc.id || '',
+        studentId: subDoc.studentId || subDoc.studentCode || '',
+        fullName: subDoc.fullName || 'Học sinh',
+        grade: subDoc.grade || '',
+        studentClass: subDoc.studentClass || '',
+        examCode: subDoc.examCode || (isPractice ? `ÔN TẬP — LẦN ${attemptNum}` : '101'),
+        mcqPoints: subDoc.mcqPoints !== undefined ? subDoc.mcqPoints : (subDoc.score || 0),
+        tfPoints: subDoc.tfPoints || 0,
+        essayTotal: subDoc.essayTotal || 0,
+        finalScore: subDoc.finalScore !== undefined ? subDoc.finalScore : (subDoc.score || 0),
+        maxScore: isPractice ? this.resolvePracticeMaxScore(subDoc) : (Number.isFinite(Number(subDoc.maxScore)) ? Number(subDoc.maxScore) : 10),
+        correctCount: subDoc.correctCount !== undefined ? subDoc.correctCount : '',
+        totalQuestions: subDoc.totalQuestions !== undefined ? subDoc.totalQuestions : '',
+        scoreConfirmed: subDoc.scoreConfirmed ? 'Đã xác nhận' : 'Chưa xác nhận',
+        scoreConfirmedAt: subDoc.scoreConfirmedAt || '',
+        attemptNumber: attemptNum,
+        totalAttempts: Math.max(attemptNum, Number(subDoc.totalAttempts) || attemptNum),
+        deviceChanges: subDoc.deviceChanges || 0,
+        violations: subDoc.violations || 0,
+        startedAt,
+        durationSeconds: durationSec,
+        durationFormatted: durationText,
+        submittedAt: subDoc.submittedAt || new Date().toISOString(),
+        examPeriod: String(subDoc.submittedAt || new Date().toISOString()) >= '2026-12-05' ? 'final' : (subDoc.examPeriod || cfg.examPeriod || 'final'),
+        instantFeedback: subDoc.instantFeedback !== undefined ? Boolean(subDoc.instantFeedback) : (cfg.practiceInstantFeedback !== false),
+        lateNote: subDoc.overtimeSeconds ? `Nộp muộn +${subDoc.overtimeSeconds}s` : 'Đúng hạn',
+        mode: subDoc.mode || 'exam'
+      };
+    }
+
     async syncRowToGoogleDrive(subDoc) {
       const cfg = this.getConfig();
       const url = (cfg.googleDriveWebhookUrl || '').trim();
@@ -1898,42 +2031,7 @@
 
       try {
         const isPractice = subDoc.mode === 'practice';
-        const durationSec = Number.isFinite(Number(subDoc.durationSeconds)) ? Math.max(0, Math.round(Number(subDoc.durationSeconds))) : 0;
-        const durationText = subDoc.durationFormatted
-          || (durationSec > 0 ? `${Math.floor(durationSec / 60)} phút ${String(durationSec % 60).padStart(2, '0')} giây` : (isPractice ? '0 phút 00 giây' : '45 phút'));
-        const startedAt = Number.isFinite(Number(subDoc.startedAtMs))
-          ? new Date(Number(subDoc.startedAtMs)).toISOString()
-          : (subDoc.startedAt || '');
-        const attemptNum = Math.max(1, Number(subDoc.attemptNumber) || 1);
-        const formattedSub = {
-          id: subDoc.id || '',
-          studentId: subDoc.studentId || subDoc.studentCode || '',
-          fullName: subDoc.fullName || 'Học sinh',
-          grade: subDoc.grade || '',
-          studentClass: subDoc.studentClass || '',
-          examCode: subDoc.examCode || (isPractice ? `ÔN TẬP — LẦN ${attemptNum}` : '101'),
-          mcqPoints: subDoc.mcqPoints !== undefined ? subDoc.mcqPoints : (subDoc.score || 0),
-          tfPoints: subDoc.tfPoints || 0,
-          essayTotal: subDoc.essayTotal || 0,
-          finalScore: subDoc.finalScore !== undefined ? subDoc.finalScore : (subDoc.score || 0),
-          maxScore: isPractice ? this.resolvePracticeMaxScore(subDoc) : (Number.isFinite(Number(subDoc.maxScore)) ? Number(subDoc.maxScore) : 10),
-          correctCount: subDoc.correctCount !== undefined ? subDoc.correctCount : '',
-          totalQuestions: subDoc.totalQuestions !== undefined ? subDoc.totalQuestions : '',
-          scoreConfirmed: subDoc.scoreConfirmed ? 'Đã xác nhận' : 'Chưa xác nhận',
-          scoreConfirmedAt: subDoc.scoreConfirmedAt || '',
-          attemptNumber: attemptNum,
-          totalAttempts: Math.max(attemptNum, Number(subDoc.totalAttempts) || attemptNum),
-          deviceChanges: subDoc.deviceChanges || 0,
-          violations: subDoc.violations || 0,
-          startedAt,
-          durationSeconds: durationSec,
-          durationFormatted: durationText,
-          submittedAt: subDoc.submittedAt || new Date().toISOString(),
-          examPeriod: String(subDoc.submittedAt || new Date().toISOString()) >= '2026-12-05' ? 'final' : (subDoc.examPeriod || cfg.examPeriod || 'final'),
-          instantFeedback: subDoc.instantFeedback !== undefined ? Boolean(subDoc.instantFeedback) : (cfg.practiceInstantFeedback !== false),
-          lateNote: subDoc.overtimeSeconds ? `Nộp muộn +${subDoc.overtimeSeconds}s` : 'Đúng hạn',
-          mode: subDoc.mode || 'exam'
-        };
+        const formattedSub = this.formatPracticeRowForSheets(subDoc, cfg);
         const payload = {
           action: isPractice ? 'sync_practice' : 'sync_exam',
           token: (cfg.googleDriveWebhookToken || '').trim(),
@@ -1948,6 +2046,91 @@
         console.warn('Google Drive row sync warning:', err);
         return { success: false, error: err.message };
       }
+    }
+
+    async syncPracticeBatchToGoogleDrive(rows) {
+      const cfg = this.getConfig();
+      const url = (cfg.googleDriveWebhookUrl || '').trim();
+      if (!url || !url.startsWith('http')) return { success: false, reason: 'no_webhook' };
+
+      try {
+        const list = Array.isArray(rows) ? rows : [];
+        const payload = {
+          action: 'sync_practice_batch',
+          token: (cfg.googleDriveWebhookToken || '').trim(),
+          submissions: list.map(r => this.formatPracticeRowForSheets({ ...r, mode: 'practice' }, cfg)),
+          kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
+          syncedAt: new Date().toISOString()
+        };
+        const res = await this.postToWebhook(url, payload);
+        if (!res.success) {
+          const unsupportedAction = /không xác định/i.test(String(res.error || ''));
+          return { ...res, unsupportedAction };
+        }
+        return res;
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    }
+
+    async rebuildKttxOnGoogleSheets() {
+      const cfg = this.getConfig();
+      const url = (cfg.googleDriveWebhookUrl || '').trim();
+      if (!url || !url.startsWith('http')) {
+        return { success: false, error: 'Chưa cấu hình URL Webhook của Google Drive / Apps Script!' };
+      }
+      try {
+        const payload = {
+          action: 'rebuild_kttx',
+          token: (cfg.googleDriveWebhookToken || '').trim(),
+          kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
+          timestamp: new Date().toISOString()
+        };
+        const res = await this.postToWebhook(url, payload);
+        if (res && res.success) {
+          this.logAudit('Tính lại KTTX trên Sheets', 'Đã gửi yêu cầu tính lại bảng Tong_Hop_On_Tap & Quy_Doi_KTTX kèm điểm trừ/số lượt yêu cầu.');
+          return {
+            success: true,
+            message: res.data?.message || 'Đã tính lại bảng Tong_Hop_On_Tap và Quy_Doi_KTTX trên Google Sheets!'
+          };
+        }
+        if (/không xác định/i.test(String(res?.error || ''))) {
+          const fallback = await this.syncAllToGoogleDrive();
+          if (fallback.success) {
+            return {
+              success: true,
+              fallback: true,
+              message: 'Apps Script đang dùng bản cũ nên đã tự động chạy Đồng bộ toàn bộ để cập nhật lại Google Sheets.'
+            };
+          }
+          return fallback;
+        }
+        return { success: false, error: res?.error || 'Không thể tính lại bảng Quy_Doi_KTTX trên Google Sheets.' };
+      } catch (err) {
+        return { success: false, error: err.message };
+      }
+    }
+
+    compactPracticeSetForStorage(practiceSet) {
+      if (!practiceSet || typeof practiceSet !== 'object') return practiceSet;
+      const stripItem = (item) => {
+        if (!item || typeof item !== 'object') return item;
+        const clone = JSON.parse(JSON.stringify(item));
+        if ('translations' in clone) delete clone.translations;
+        return clone;
+      };
+      const out = {};
+      ['mcqQuestions', 'tfQuestions', 'essayQuestions'].forEach(key => {
+        if (Array.isArray(practiceSet[key])) {
+          out[key] = practiceSet[key].map(stripItem);
+        }
+      });
+      Object.keys(practiceSet).forEach(key => {
+        if (!(key in out) && practiceSet[key] !== undefined) {
+          out[key] = JSON.parse(JSON.stringify(practiceSet[key]));
+        }
+      });
+      return out;
     }
 
     // Dòng điểm ôn tập gọn để gửi qua hàng chờ (khớp các trường firestore.rules cho phép ở practice_results)
@@ -1984,7 +2167,7 @@
         submittedAt: text(doc.submittedAt || new Date().toISOString(), 40)
       };
       if (doc.answers) row.answers = JSON.parse(JSON.stringify(doc.answers));
-      if (doc.practiceSet) row.practiceSet = JSON.parse(JSON.stringify(doc.practiceSet));
+      if (doc.practiceSet) row.practiceSet = this.compactPracticeSetForStorage(doc.practiceSet);
       // Giữ tương thích ngược với Firestore rules bản cũ (chỉ cho phép [7, 7.75]); thang 10 không cần gửi field maxScore.
       if (doc.maxScore === 7 || doc.maxScore === 7.75) row.maxScore = doc.maxScore;
       if (doc.sessionId) row.sessionId = text(doc.sessionId, 200);
@@ -2070,21 +2253,57 @@
       const cfg = this.getConfig();
       const hasWebhook = (cfg.googleDriveWebhookUrl || '').trim().startsWith('http');
       const forceResend = Boolean(options && options.forceResend);
+      const isIncremental = Boolean(options && options.incremental);
+      const activeIdsOpt = options && options.activeIds instanceof Set ? options.activeIds : null;
       const list = Array.isArray(rows) ? rows.filter(row => row && row.id) : [];
-      this._lastPracticeQueue = { rows: list, deleteRow };
+
+      this._practiceQueueAllMap = this._practiceQueueAllMap || new Map();
+      if (!isIncremental) {
+        this._practiceQueueAllMap.clear();
+      } else if (activeIdsOpt) {
+        for (const existingId of Array.from(this._practiceQueueAllMap.keys())) {
+          if (!activeIdsOpt.has(existingId)) this._practiceQueueAllMap.delete(existingId);
+        }
+      }
+      for (const row of list) {
+        this._practiceQueueAllMap.set(row.id, row);
+      }
+      const allQueueRows = Array.from(this._practiceQueueAllMap.values());
+      this._lastPracticeQueue = { rows: allQueueRows, deleteRow };
       this._practiceQueueSeen = this._practiceQueueSeen || new Set();
       this._practiceQueueInFlight = this._practiceQueueInFlight || new Set();
       this._practiceQueueRemoved = this._practiceQueueRemoved || new Set();
       const known = new Set(this.getPracticeSubmissions().flatMap(s => [s.id, s._queueId, s.submittedAt]).filter(Boolean));
       this._practiceQueueLedger = this._practiceQueueLedger || this.readPracticeQueueLedger();
       const ledger = this._practiceQueueLedger;
-      this._practiceQueueActiveIds = new Set(list.map(row => row.id));
+      this._practiceQueueActiveIds = activeIdsOpt ? new Set(activeIdsOpt) : new Set(allQueueRows.map(row => row.id));
+
+      this.savePracticeAttemptsBatch(list.map(row => ({ ...row, mode: 'practice' })));
+
       let pushed = 0;
-      let syncedCount = 0;
       let lastError = '';
+      let ledgerDirty = false;
+      const toSendRows = [];
+
+      const tryArchiveDelete = async (row) => {
+        if (typeof deleteRow !== 'function') return;
+        const archive = typeof window !== 'undefined' ? window.AsianSchoolDriveArchive : null;
+        // Detailed attempts are permanent sources until an explicit, current archive receipt exists.
+        let archived = !row.answers && (!archive?.enabled() || cfg.driveArchiveEnabled !== true);
+        if (archive?.enabled() && cfg.driveArchiveEnabled === true) {
+          try {
+            const receipt = await window.firebaseDb.collection('drive_archive_jobs').doc('practice_results_' + row.id).get();
+            const job = receipt.exists ? receipt.data() : null;
+            archived = !!job && job.pending === false && job.archivedRevision === job.revision;
+          } catch { archived = false; }
+        }
+        if (archived) {
+          try { await Promise.resolve(deleteRow(row.id)); this._practiceQueueRemoved.add(row.id); } catch { /* retry later */ }
+        }
+      };
+
       for (const row of list) {
         if (this._practiceQueueRemoved.has(row.id)) continue;
-        this.savePracticeAttempt({ ...row, mode: 'practice' });
         const processed = ledger.get(row.id) || { merged: false, webhook: false, at: Date.now() };
         if (!processed.merged) {
           if (!known.has(row.id)) {
@@ -2096,47 +2315,105 @@
           processed.merged = true;
           processed.at = Date.now();
           ledger.set(row.id, processed);
-          this.savePracticeQueueLedger(ledger, this._practiceQueueActiveIds);
+          ledgerDirty = true;
         }
         if (!hasWebhook) continue;
         if (this._practiceQueueInFlight.has(row.id)) continue;
         const alreadyPushed = !forceResend && (processed.webhook || this._practiceQueueSeen.has(row.id));
-        this._practiceQueueInFlight.add(row.id);
-        let res;
-        try { res = alreadyPushed ? { success: true } : await this.syncRowToGoogleDrive(row); }
-        finally { this._practiceQueueInFlight.delete(row.id); }
-        if (res && res.success) {
-          syncedCount++;
+        if (alreadyPushed) {
           this._practiceQueueSeen.add(row.id);
-          if (!processed.webhook) {
-            processed.webhook = true;
-            processed.at = Date.now();
-            ledger.set(row.id, processed);
-            this.savePracticeQueueLedger(ledger, this._practiceQueueActiveIds);
-          }
-          if (!alreadyPushed) pushed++;
-          if (typeof deleteRow === 'function') {
-            const archive = typeof window !== 'undefined' ? window.AsianSchoolDriveArchive : null;
-            // Detailed attempts are permanent sources until an explicit, current archive receipt exists.
-            let archived = !row.answers && (!archive?.enabled() || cfg.driveArchiveEnabled !== true);
-            if (archive?.enabled() && cfg.driveArchiveEnabled === true) {
-              try {
-                const receipt = await window.firebaseDb.collection('drive_archive_jobs').doc('practice_results_' + row.id).get();
-                const job = receipt.exists ? receipt.data() : null;
-                archived = !!job && job.pending === false && job.archivedRevision === job.revision;
-              } catch { archived = false; }
-            }
-            if (archived) {
-              try { await Promise.resolve(deleteRow(row.id)); this._practiceQueueRemoved.add(row.id); } catch { /* retry later */ }
-            }
-          }
+          await tryArchiveDelete(row);
         } else {
-          this._practiceQueueSeen.delete(row.id);
-          lastError = (res && res.error) || lastError || 'Không gửi được dữ liệu sang Google Sheets.';
+          toSendRows.push(row);
         }
       }
-      this.savePracticeQueueLedger(ledger, this._practiceQueueActiveIds);
-      const totalInQueue = list.length;
+
+      if (ledgerDirty) {
+        this.savePracticeQueueLedger(ledger, this._practiceQueueActiveIds);
+        ledgerDirty = false;
+      }
+
+      const markRowSynced = async (row) => {
+        pushed++;
+        this._practiceQueueSeen.add(row.id);
+        const processed = ledger.get(row.id) || { merged: true, webhook: false, at: Date.now() };
+        if (!processed.webhook) {
+          processed.webhook = true;
+          processed.at = Date.now();
+          ledger.set(row.id, processed);
+          ledgerDirty = true;
+        }
+        await tryArchiveDelete(row);
+      };
+
+      const markRowFailed = (row) => {
+        this._practiceQueueSeen.delete(row.id);
+        const processed = ledger.get(row.id);
+        if (processed && processed.webhook) {
+          processed.webhook = false;
+          processed.at = Date.now();
+          ledger.set(row.id, processed);
+          ledgerDirty = true;
+        }
+      };
+
+      const sendSingleRow = async (row) => {
+        if (this._practiceQueueInFlight.has(row.id)) return;
+        this._practiceQueueInFlight.add(row.id);
+        let res;
+        try { res = await this.syncRowToGoogleDrive(row); }
+        finally { this._practiceQueueInFlight.delete(row.id); }
+        if (res && res.success) {
+          await markRowSynced(row);
+        } else {
+          markRowFailed(row);
+          lastError = (res && res.error) || lastError || 'Không gửi được dữ liệu sang Google Sheets.';
+        }
+      };
+
+      const hasCustomRowSync = Object.prototype.hasOwnProperty.call(this, 'syncRowToGoogleDrive');
+      if (!hasCustomRowSync && toSendRows.length >= 2) {
+        const BATCH_SIZE = 40;
+        let useSingleFallback = false;
+        for (let i = 0; i < toSendRows.length; i += BATCH_SIZE) {
+          const chunk = toSendRows.slice(i, i + BATCH_SIZE).filter(r => !this._practiceQueueInFlight.has(r.id));
+          if (chunk.length === 0) continue;
+          if (useSingleFallback || chunk.length === 1) {
+            for (const row of chunk) await sendSingleRow(row);
+            continue;
+          }
+          chunk.forEach(r => this._practiceQueueInFlight.add(r.id));
+          let batchRes;
+          try { batchRes = await this.syncPracticeBatchToGoogleDrive(chunk); }
+          finally { chunk.forEach(r => this._practiceQueueInFlight.delete(r.id)); }
+          if (batchRes && batchRes.success) {
+            for (const row of chunk) await markRowSynced(row);
+          } else if (batchRes && batchRes.unsupportedAction) {
+            useSingleFallback = true;
+            for (const row of chunk) await sendSingleRow(row);
+          } else {
+            chunk.forEach(markRowFailed);
+            lastError = (batchRes && batchRes.error) || lastError || 'Không gửi được dữ liệu sang Google Sheets.';
+          }
+        }
+      } else {
+        for (const row of toSendRows) {
+          await sendSingleRow(row);
+        }
+      }
+
+      if (ledgerDirty) {
+        this.savePracticeQueueLedger(ledger, this._practiceQueueActiveIds);
+      }
+      const totalInQueue = allQueueRows.length;
+      let syncedCount = 0;
+      if (hasWebhook) {
+        for (const qRow of allQueueRows) {
+          if (this._practiceQueueSeen.has(qRow.id) || ledger.get(qRow.id)?.webhook === true) {
+            syncedCount++;
+          }
+        }
+      }
       const pendingCount = Math.max(0, totalInQueue - syncedCount);
       if (!hasWebhook && totalInQueue > 0 && !lastError) {
         lastError = 'Chưa cấu hình URL Webhook Google Apps Script (hoặc đang chờ nạp từ máy chủ).';
@@ -2230,6 +2507,7 @@
           examCount: examSubs.length,
           submissions: examSubs,
           practiceSubmissions: practiceSubs,
+          kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
           jsonContent: JSON.stringify(all, null, 2),
           csvContent: this.exportSubmissionsCSV(),
           timestamp: new Date().toISOString()

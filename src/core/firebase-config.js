@@ -429,12 +429,45 @@
     migrateDriveSecret();
 
     // Hàng chờ điểm ôn tập: trang quản trị đẩy lên Google Sheets rồi xóa
+    // Dùng snapshot.docChanges() để khi có 1 HS nộp bài mới không phải xử lý lại toàn bộ hàng trăm bản ghi.
+    let practiceInitialLoaded = false;
+    const practiceDocMap = new Map();
     db.collection('practice_results').onSnapshot(
       (snapshot) => {
-        if (!storage) return;
-        const rows = [];
-        snapshot.forEach((doc) => rows.push({ ...doc.data(), id: doc.id }));
-        storage.processPracticeQueue(rows, (id) => db.collection('practice_results').doc(id).delete());
+        if (!storage || !snapshot) return;
+        const deleteFn = (id) => db.collection('practice_results').doc(id).delete();
+        if (!practiceInitialLoaded || typeof snapshot.docChanges !== 'function') {
+          practiceInitialLoaded = true;
+          practiceDocMap.clear();
+          snapshot.forEach((doc) => {
+            const data = { ...doc.data(), id: doc.id };
+            practiceDocMap.set(doc.id, data);
+          });
+          storage.processPracticeQueue(Array.from(practiceDocMap.values()), deleteFn, {
+            activeIds: new Set(practiceDocMap.keys()),
+            incremental: false
+          });
+          return;
+        }
+        const deltaRows = [];
+        let changed = false;
+        snapshot.docChanges().forEach((change) => {
+          const doc = change.doc;
+          if (!doc) return;
+          if (change.type === 'removed') {
+            if (practiceDocMap.delete(doc.id)) changed = true;
+          } else {
+            const data = { ...doc.data(), id: doc.id };
+            practiceDocMap.set(doc.id, data);
+            deltaRows.push(data);
+            changed = true;
+          }
+        });
+        if (!changed) return;
+        storage.processPracticeQueue(deltaRows, deleteFn, {
+          activeIds: new Set(practiceDocMap.keys()),
+          incremental: true
+        });
       },
       (error) => console.warn('[Firestore] Lắng nghe practice_results thất bại:', error.message)
     );

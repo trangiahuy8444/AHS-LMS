@@ -7,7 +7,7 @@ export default function DriveSyncCard() {
   const { googleDriveUrl, setGoogleDriveUrl, googleDriveToken, setGoogleDriveToken, isSyncingDrive,
     driveSyncNotice, isTestingDrive, driveTestMessage, showAppsScriptGuide, setShowAppsScriptGuide,
     practiceSyncStatus = {}, handleSaveGoogleDriveUrl, handleTestGoogleDrive,
-    handleSyncAllGoogleDrive, handleRetryPracticeSync } = useAdmin();
+    handleSyncAllGoogleDrive, handleRetryPracticeSync, handleRebuildKttxSheets } = useAdmin();
 
   return (
     <div className="bg-white p-6 rounded-3xl border-2 border-slate-200/80 shadow-sm space-y-4">
@@ -119,6 +119,19 @@ export default function DriveSyncCard() {
             >
               <span>🔄</span>
               <span>Đẩy Hàng Chờ Ôn Tập Lên Sheets</span>
+            </button>
+          )}
+
+          {handleRebuildKttxSheets && (
+            <button
+              type="button"
+              onClick={handleRebuildKttxSheets}
+              disabled={isSyncingDrive}
+              className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow transition flex items-center space-x-1.5"
+              title="Đồng bộ Điểm Trừ / Số lượt yêu cầu và tính lại bảng Tong_Hop_On_Tap & Quy_Doi_KTTX trên Google Sheets"
+            >
+              <span>🧮</span>
+              <span>Tính Lại Bảng Quy_Doi_KTTX Trên Sheets</span>
             </button>
           )}
 
@@ -275,13 +288,40 @@ function onOpen() {
   } catch (e) { /* bỏ qua khi chạy ở ngữ cảnh không có UI */ }
 }
 
-function tinhLaiQuyDoiKTTX() {
-  var ss = getOrCreateSpreadsheet();
-  rebuildPracticeSummary(ss);
-  rebuildKttxConversionSheet(ss);
+function acquireAhsScriptLock() {
   try {
-    SpreadsheetApp.getUi().alert("✅ Đã tính lại bảng Quy_Doi_KTTX theo điểm trừ và lọc lượt hợp lệ (>= 2 phút, <= 2 vi phạm)!");
-  } catch (e) { /* ignore */ }
+    if (typeof LockService !== "undefined" && LockService && typeof LockService.getScriptLock === "function") {
+      var lock = LockService.getScriptLock();
+      if (lock && typeof lock.tryLock === "function") {
+        if (!lock.tryLock(25000)) {
+          return { ok: false, lock: null };
+        }
+        return { ok: true, lock: lock };
+      }
+    }
+  } catch (e) { /* bỏ qua nếu môi trường không hỗ trợ LockService */ }
+  return { ok: true, lock: null };
+}
+
+function tinhLaiQuyDoiKTTX() {
+  var lockState = acquireAhsScriptLock();
+  if (!lockState.ok) {
+    try {
+      SpreadsheetApp.getUi().alert("⏳ Hệ thống đang bận đồng bộ dữ liệu, vui lòng thử lại sau vài giây.");
+    } catch (e) { /* ignore */ }
+    return;
+  }
+  try {
+    var ss = getOrCreateSpreadsheet();
+    rebuildPracticeSummary(ss);
+    try {
+      SpreadsheetApp.getUi().alert("✅ Đã tính lại bảng Quy_Doi_KTTX theo điểm trừ và lọc lượt hợp lệ (>= 2 phút, <= 2 vi phạm)!");
+    } catch (e) { /* ignore */ }
+  } finally {
+    if (lockState.lock) {
+      try { lockState.lock.releaseLock(); } catch (e) { /* ignore */ }
+    }
+  }
 }
 
 function getOrCreateSpreadsheet() {
@@ -391,7 +431,7 @@ function buildPracticeRow(p) {
   ];
 }
 
-function appendPracticeRowsDedup(ss, list) {
+function appendPracticeRowsDedup(ss, list, incomingDeductions) {
   var sheet = getOrCreateTab(ss, "On_Tap_De_Cuong", ON_TAP_HEADERS);
   var existingIds = {};
   var lastRow = sheet.getLastRow();
@@ -418,11 +458,11 @@ function appendPracticeRowsDedup(ss, list) {
   if (toAppend.length > 0) {
     sheet.getRange(sheet.getLastRow() + 1, 1, toAppend.length, ON_TAP_HEADERS.length).setValues(toAppend);
   }
-  rebuildPracticeSummary(ss);
+  rebuildPracticeSummary(ss, incomingDeductions);
   return toAppend.length;
 }
 
-function rebuildPracticeSummary(ss) {
+function rebuildPracticeSummary(ss, incomingDeductions) {
   var sheet = getOrCreateTab(ss, "On_Tap_De_Cuong", ON_TAP_HEADERS);
   var summarySheet = getOrCreateTab(ss, "Tong_Hop_On_Tap", TONG_HOP_ON_TAP_HEADERS);
   var lastRow = sheet.getLastRow();
@@ -503,10 +543,10 @@ function rebuildPracticeSummary(ss) {
   if (outRows.length > 0) {
     summarySheet.getRange(2, 1, outRows.length, TONG_HOP_ON_TAP_HEADERS.length).setValues(outRows);
   }
-  rebuildKttxConversionSheet(ss);
+  rebuildKttxConversionSheet(ss, incomingDeductions);
 }
 
-function rebuildKttxConversionSheet(ss) {
+function rebuildKttxConversionSheet(ss, incomingDeductions) {
   var sheet = getOrCreateTab(ss, "On_Tap_De_Cuong", ON_TAP_HEADERS);
   var kttxSheet = getOrCreateTab(ss, "Quy_Doi_KTTX", QUY_DOI_KTTX_HEADERS);
 
@@ -533,6 +573,29 @@ function rebuildKttxConversionSheet(ss) {
             studentClass: String(kRow[3] || "")
           });
         }
+      }
+    }
+  }
+
+  var adminByPair = {};
+  var adminById = {};
+  if (incomingDeductions && typeof incomingDeductions === "object") {
+    for (var rawKey in incomingDeductions) {
+      if (!Object.prototype.hasOwnProperty.call(incomingDeductions, rawKey)) continue;
+      var parsedDed = Math.max(0, Math.min(10, Math.round(Number(incomingDeductions[rawKey]) || 0)));
+      var cleanRawKey = String(rawKey || "").trim();
+      if (!cleanRawKey) continue;
+      if (cleanRawKey.indexOf("|") !== -1) {
+        var parts = cleanRawKey.split("|");
+        var p0 = String(parts[0] || "").trim();
+        var p1 = String(parts[1] || "").trim();
+        if ((p0 === "8" || p0 === "9" || p0 === "10") && p1) {
+          adminByPair[p1 + "|" + p0] = parsedDed;
+        } else if (p0 && p1) {
+          adminByPair[p0 + "|" + p1] = parsedDed;
+        }
+      } else {
+        adminById[cleanRawKey] = parsedDed;
       }
     }
   }
@@ -595,6 +658,11 @@ function rebuildKttxConversionSheet(ss) {
     var key = studentKeys[j];
     var item = studentMap[key];
     var deductions = deductionMap[key] || 0;
+    if (Object.prototype.hasOwnProperty.call(adminByPair, key)) {
+      deductions = adminByPair[key];
+    } else if (Object.prototype.hasOwnProperty.call(adminById, item.studentId)) {
+      deductions = adminById[item.studentId];
+    }
     var requiredAttempts = 4 + deductions;
     var sortedDesc = item.validScores.slice().sort(function (a, b) { return b - a; });
     var topN = sortedDesc.slice(0, requiredAttempts);
@@ -632,12 +700,22 @@ function rebuildKttxConversionSheet(ss) {
 }
 
 function doPost(e) {
+  var lockState = { ok: true, lock: null };
   try {
     var data = JSON.parse(e.postData.contents);
     if (!isAuthorized(data)) {
       return ContentService.createTextOutput(JSON.stringify({ success: false, error: "Token không hợp lệ" }))
         .setMimeType(ContentService.MimeType.JSON);
     }
+
+    lockState = acquireAhsScriptLock();
+    if (!lockState.ok) {
+      return ContentService.createTextOutput(JSON.stringify({
+        success: false,
+        error: "Hệ thống đang bận ghi dữ liệu, vui lòng thử lại sau vài giây."
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
     var ss = getOrCreateSpreadsheet();
 
     // 1. Kiểm tra kết nối từ Admin LMS
@@ -652,11 +730,33 @@ function doPost(e) {
 
     // 2. Ôn tập đề cương -> Append-only vào On_Tap_De_Cuong & cập nhật Tong_Hop_On_Tap
     if (data.action === "sync_practice" && data.submission) {
-      var appended = appendPracticeRowsDedup(ss, [data.submission]);
+      var appended = appendPracticeRowsDedup(ss, [data.submission], data.kttxDeductions);
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
         sheet: "On_Tap_De_Cuong",
         appended: appended
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 2b. Đẩy hàng chờ ôn tập theo lô (giảm số lượt gọi webhook khi nhiều học sinh nộp)
+    if (data.action === "sync_practice_batch") {
+      var batchList = Array.isArray(data.submissions) ? data.submissions : [];
+      var batchAppended = appendPracticeRowsDedup(ss, batchList, data.kttxDeductions);
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true,
+        sheet: "On_Tap_De_Cuong",
+        appended: batchAppended,
+        processed: batchList.length
+      })).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    // 2c. Tính lại bảng Tong_Hop_On_Tap & Quy_Doi_KTTX trực tiếp từ Admin
+    if (data.action === "rebuild_kttx") {
+      rebuildPracticeSummary(ss, data.kttxDeductions);
+      return ContentService.createTextOutput(JSON.stringify({
+        success: true,
+        sheet: "Quy_Doi_KTTX",
+        message: "Đã tính lại bảng Tong_Hop_On_Tap và Quy_Doi_KTTX!"
       })).setMimeType(ContentService.MimeType.JSON);
     }
 
@@ -791,7 +891,9 @@ function doPost(e) {
       }
 
       if (practiceList.length > 0) {
-        appendPracticeRowsDedup(ss, practiceList);
+        appendPracticeRowsDedup(ss, practiceList, data.kttxDeductions);
+      } else {
+        rebuildPracticeSummary(ss, data.kttxDeductions);
       }
 
       if (examList.length > 0) {
@@ -879,6 +981,10 @@ function doPost(e) {
   } catch (err) {
     return ContentService.createTextOutput(JSON.stringify({ success: false, error: err.toString() }))
       .setMimeType(ContentService.MimeType.JSON);
+  } finally {
+    if (lockState.lock) {
+      try { lockState.lock.releaseLock(); } catch (relErr) { /* ignore */ }
+    }
   }
 }`}
               </div>

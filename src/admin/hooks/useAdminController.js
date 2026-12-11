@@ -390,7 +390,7 @@ export function useAdminController() {
   } = createGradingActions(s);
   const { handleExportCSV, handleExportJSON, handleImportJSON, handleClearAllData, handleExportStudentHtml } = createExportActions(s);
   const { handleUploadExamBank, attemptDocRef, describeAttempt, handleLookupAttempt, handleGrantAttempt, handleResetAttempt, handleSaveMaxAttempts, handleToggleExamBankLock, handleToggleExamCode } = createExamBankActions(s);
-  const { handleSaveExamConfig, handleSaveGoogleDriveUrl, handleTestGoogleDrive, handleSyncAllGoogleDrive, handleRetryPracticeSync, handlePurgeExamData } = createSettingsActions(s);
+  const { handleSaveExamConfig, handleSaveGoogleDriveUrl, handleTestGoogleDrive, handleSyncAllGoogleDrive, handleRetryPracticeSync, handleRebuildKttxSheets, handlePurgeExamData } = createSettingsActions(s);
 
   // Ô URL/token Google Drive hiện đúng giá trị đã lưu (nạp từ exam_secrets/drive sau khi trang mở)
   useEffect(() => {
@@ -718,6 +718,7 @@ export function useAdminController() {
     handleTestGoogleDrive,
     handleSyncAllGoogleDrive,
     handleRetryPracticeSync,
+    handleRebuildKttxSheets,
     handlePurgeExamData,
     filteredSubmissions,
     currentAnswerData,

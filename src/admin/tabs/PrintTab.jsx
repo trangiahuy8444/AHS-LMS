@@ -20,6 +20,8 @@ export default function PrintTab() {
     handleAdminConfirmScore,
     handleAdminConfirmBatchScores,
     handleExportStudentHtml,
+    handleRebuildKttxSheets,
+    isSyncingDrive = false,
     config = {},
     setConfig
   } = useAdmin();
@@ -49,6 +51,11 @@ export default function PrintTab() {
     } catch {
       if (setConfig) setConfig({ ...config, kttxDeductions: nextMap });
     }
+  };
+
+  const handleUpdateRequiredAttempts = (gradeVal, studentId, rawAttempts) => {
+    const parsedAttempts = Math.max(4, Math.min(14, Math.round(Number(rawAttempts) || 4)));
+    handleUpdateDeduction(gradeVal, studentId, parsedAttempts - 4);
   };
 
   const classRoster = useMemo(() => getStudentsByClass(printClass) || [], [printClass]);
@@ -391,15 +398,29 @@ export default function PrintTab() {
             </button>
           )}
           {printType === 'practice' && activePeriod === 'final' && (
-            <button
-              type="button"
-              onClick={handleExportKttxCsv}
-              className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl shadow transition flex items-center space-x-1.5"
-              title={`Xuất bảng CSV quy đổi điểm KTTX lớp ${printClass} (có cột Điểm Trừ và Điểm TB KTTX)`}
-            >
-              <span>📥</span>
-              <span>Xuất CSV Quy Đổi KTTX Lớp {printClass}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleExportKttxCsv}
+                className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs rounded-xl shadow transition flex items-center space-x-1.5"
+                title={`Xuất bảng CSV quy đổi điểm KTTX lớp ${printClass} (có cột Điểm Trừ và Điểm TB KTTX)`}
+              >
+                <span>📥</span>
+                <span>Xuất CSV Quy Đổi KTTX Lớp {printClass}</span>
+              </button>
+              {handleRebuildKttxSheets && (
+                <button
+                  type="button"
+                  onClick={handleRebuildKttxSheets}
+                  disabled={isSyncingDrive}
+                  className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-extrabold text-xs rounded-xl shadow transition flex items-center space-x-1.5"
+                  title="Đẩy Điểm Trừ / Số lượt yêu cầu và tính lại bảng Quy_Doi_KTTX trên Google Sheets"
+                >
+                  <span>🔄</span>
+                  <span>{isSyncingDrive ? 'Đang Tính Lại...' : 'Tính Lại Quy_Doi_KTTX (Sheets)'}</span>
+                </button>
+              )}
+            </>
           )}
           {printType === 'practice' && (
             <button
@@ -586,6 +607,14 @@ export default function PrintTab() {
               </p>
             </div>
 
+            {activePeriod === 'final' && (
+              <div className="no-print print:hidden rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-2.5 text-xs text-indigo-950 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <strong>Quy định số lượt KTTX riêng:</strong> Mặc định mỗi HS tính TB <strong>4 lượt hợp lệ</strong> (≥ 2 phút, ≤ 2 vi phạm). Với HS cần làm nhiều hơn (5, 6, 7...), sửa trực tiếp ô <strong>Lượt Y/C</strong> hoặc <strong>Điểm trừ</strong> (mỗi 1 điểm trừ = +1 lượt) — hệ thống tự lưu và đồng bộ khi bấm <em>Tính Lại Quy_Doi_KTTX (Sheets)</em>.
+                </span>
+              </div>
+            )}
+
             {/* BẢNG ĐIỂM ÔN TẬP ĐỀ CƯƠNG */}
             <table className="w-full text-left text-xs border border-slate-400">
               <thead className="bg-slate-100 border-b border-slate-400 text-slate-900 font-bold uppercase text-[11px]">
@@ -597,7 +626,7 @@ export default function PrintTab() {
                     {activePeriod === 'final' ? 'Hợp Lệ / Tổng Nộp' : 'Số Lần Làm'}
                   </th>
                   {activePeriod === 'final' && (
-                    <th className="py-2.5 px-3 border-r border-slate-400 text-center w-20">Điểm Trừ</th>
+                    <th className="py-2.5 px-3 border-r border-slate-400 text-center w-36">Lượt Y/C • Trừ</th>
                   )}
                   <th className="py-2.5 px-3 border-r border-slate-400 text-center">
                     {activePeriod === 'final' ? 'Quy Đổi KTTX' : 'Điểm Đạt (Cao Nhất)'}
@@ -659,17 +688,34 @@ export default function PrintTab() {
                           )}
                         </td>
                         {activePeriod === 'final' && (
-                          <td className="py-2 px-3 border-r border-slate-300 text-center">
-                            <input
-                              type="number"
-                              min={0}
-                              max={10}
-                              value={sub.deductions}
-                              aria-label={`Điểm trừ ${studentName || sub.studentId}`}
-                              onChange={e => handleUpdateDeduction(sub.gradeVal, sub.studentId, e.target.value)}
-                              className="w-14 px-1.5 py-1 text-center border border-slate-300 rounded font-bold text-xs print:hidden no-print"
-                            />
-                            <span className="hidden print:inline font-mono-code font-bold">{sub.deductions}</span>
+                          <td className="py-2 px-2 border-r border-slate-300 text-center">
+                            <div className="print:hidden no-print inline-flex items-center gap-1.5">
+                              <label className="inline-flex flex-col items-center text-[10px] font-semibold text-indigo-900">
+                                <span>Lượt Y/C</span>
+                                <input
+                                  type="number"
+                                  min={4}
+                                  max={14}
+                                  value={sub.requiredAttempts}
+                                  aria-label={`Số lượt yêu cầu ${studentName || sub.studentId}`}
+                                  onChange={e => handleUpdateRequiredAttempts(sub.gradeVal, sub.studentId, e.target.value)}
+                                  className="w-12 px-1 py-1 text-center border border-indigo-300 bg-indigo-50/40 rounded font-bold text-xs text-indigo-950"
+                                />
+                              </label>
+                              <label className="inline-flex flex-col items-center text-[10px] font-semibold text-slate-600">
+                                <span>Trừ</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={10}
+                                  value={sub.deductions}
+                                  aria-label={`Điểm trừ ${studentName || sub.studentId}`}
+                                  onChange={e => handleUpdateDeduction(sub.gradeVal, sub.studentId, e.target.value)}
+                                  className="w-12 px-1 py-1 text-center border border-slate-300 rounded font-bold text-xs"
+                                />
+                              </label>
+                            </div>
+                            <span className="hidden print:inline font-mono-code font-bold">{sub.requiredAttempts} ({sub.deductions})</span>
                           </td>
                         )}
                         <td className="py-2 px-3 border-r border-slate-300 text-center">

@@ -221,6 +221,7 @@ test('Apps Script Google Drive đồng bộ sạch giữa file gốc và DriveSy
     assert.ok(gs.includes('Quy_Doi_KTTX'), 'Apps Script phải có sheet Quy_Doi_KTTX');
     assert.ok(gs.includes('MIN_VALID_PRACTICE_SECONDS = 120') && gs.includes('MAX_VALID_PRACTICE_VIOLATIONS = 2'), 'Apps Script phải lọc lượt hợp lệ >= 2 phút và <= 2 vi phạm');
     assert.ok(gs.includes('Mã Bài Nộp') && gs.includes('Thời Lượng (giây)'), 'On_Tap_De_Cuong phải có đủ 16 cột');
+    assert.ok(gs.includes('LockService') && gs.includes('sync_practice_batch') && gs.includes('rebuild_kttx'), 'Apps Script phải có LockService, sync_practice_batch và rebuild_kttx');
     assert.ok(jsx.includes(gs), 'DriveSyncCard.jsx phải nhúng chính xác mã Apps Script mới nhất');
   }
 });
@@ -296,7 +297,11 @@ test('processPracticeQueue tự động đẩy lại ngay khi nạp URL Webhook 
   let shouldFail = false;
   svc.postToWebhook = async (_url, payload) => {
     if (shouldFail) return { success: false, error: 'Token không hợp lệ' };
-    sentIds.push(payload.submission.id);
+    if (payload.action === 'sync_practice_batch' && Array.isArray(payload.submissions)) {
+      payload.submissions.forEach(item => sentIds.push(item.id));
+    } else if (payload.submission) {
+      sentIds.push(payload.submission.id);
+    }
     return { success: true, data: { success: true } };
   };
 
@@ -432,4 +437,145 @@ test('clearPracticeSubmissionsByPeriod("midterm") xóa sạch ôn tập GK1 nhi�
   assert.deepStrictEqual(svc.getPracticeSubmissions().map(s => s.id), ['ck1_1014']);
   assert.deepStrictEqual(svc.getPracticeAttempts().map(s => s.id), ['ck1_att_920']);
   assert.strictEqual(svc.getSubmissions().length, 1, 'Bài thi chính thức GK1 phải được giữ nguyên 100%');
+});
+
+test('toPracticeQueueRow loại bỏ translations để giảm dung lượng nhưng giữ nguyên câu hỏi/đáp án, và batch/rebuildKttx truyền kttxDeductions', async () => {
+  const store = new Map();
+  const localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k)
+  };
+  const win = { AsianSchoolExamTiming: require('../src/core/exam-timing.js'), addEventListener() {} };
+  const ctx = { window: win, self: win, localStorage, console, Date, Math, Map, Set, JSON, require, setTimeout, clearTimeout };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/normalize.js'), 'utf8'), ctx);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/storage-service.js'), 'utf8'), ctx);
+  const svc = win.AsianSchoolStorage;
+
+  const queued = svc.toPracticeQueueRow({
+    id: 'p_compact_1',
+    mode: 'practice',
+    grade: 8,
+    studentClass: '8/19',
+    studentId: '14190006',
+    fullName: 'Nguyen Van A',
+    score: 9,
+    finalScore: 9,
+    mcqPoints: 9,
+    practiceSet: {
+      mcqQuestions: [{ id: 1, question: 'Câu 1', options: ['A', 'B'], correctAnswer: 0, translations: { en: { question: 'Q1', options: ['A', 'B'] } } }],
+      tfQuestions: [{ num: 1, context: 'Đ/S', statements: [], translations: { en: { context: 'TF' } } }],
+      essayQuestions: [{ num: 1, question: 'Tự luận', modelAnswer: 'Đáp án mẫu', translations: { en: { question: 'Essay' } } }]
+    }
+  });
+  assert.strictEqual('translations' in queued.practiceSet.mcqQuestions[0], false);
+  assert.strictEqual('translations' in queued.practiceSet.tfQuestions[0], false);
+  assert.strictEqual('translations' in queued.practiceSet.essayQuestions[0], false);
+  assert.strictEqual(queued.practiceSet.mcqQuestions[0].question, 'Câu 1');
+  assert.strictEqual(queued.practiceSet.mcqQuestions[0].correctAnswer, 0);
+  assert.strictEqual(queued.practiceSet.essayQuestions[0].modelAnswer, 'Đáp án mẫu');
+
+  const payloads = [];
+  let simulateOldScript = false;
+  svc.saveConfig({
+    googleDriveWebhookUrl: 'https://script.google.com/macros/s/test/exec',
+    kttxDeductions: { '8|14190006': 2 }
+  });
+  svc.postToWebhook = async (_url, payload) => {
+    payloads.push(payload);
+    if (simulateOldScript && payload.action === 'sync_practice_batch') {
+      return { success: false, error: 'Hành động không xác định' };
+    }
+    return { success: true, data: { success: true, message: 'OK' } };
+  };
+
+  // Batch >= 2 dòng -> dùng sync_practice_batch kèm kttxDeductions
+  const rows = [
+    { id: 'batch_1', mode: 'practice', grade: 8, studentClass: '8/19', studentId: '14190006', fullName: 'HS 1', score: 8, finalScore: 8, submittedAt: '2026-12-08T01:00:00Z' },
+    { id: 'batch_2', mode: 'practice', grade: 8, studentClass: '8/19', studentId: '14190006', fullName: 'HS 1', score: 9, finalScore: 9, submittedAt: '2026-12-08T01:05:00Z' }
+  ];
+  const pushedBatch = await svc.processPracticeQueue(rows);
+  assert.strictEqual(pushedBatch, 2);
+  assert.strictEqual(payloads[0].action, 'sync_practice_batch');
+  assert.strictEqual(payloads[0].submissions.length, 2);
+  assert.deepStrictEqual(payloads[0].kttxDeductions, { '8|14190006': 2 });
+
+  // Fallback về sync_practice từng dòng nếu Apps Script bản cũ báo "Hành động không xác định"
+  payloads.length = 0;
+  simulateOldScript = true;
+  const pushedFallback = await svc.processPracticeQueue(rows, null, { forceResend: true });
+  assert.strictEqual(pushedFallback, 2);
+  assert.deepStrictEqual(payloads.map(p => p.action), ['sync_practice_batch', 'sync_practice', 'sync_practice']);
+
+  // rebuildKttxOnGoogleSheets & syncAllToGoogleDrive đều gửi kèm kttxDeductions
+  payloads.length = 0;
+  simulateOldScript = false;
+  const rebuildRes = await svc.rebuildKttxOnGoogleSheets();
+  assert.strictEqual(rebuildRes.success, true);
+  assert.strictEqual(payloads[0].action, 'rebuild_kttx');
+  assert.deepStrictEqual(payloads[0].kttxDeductions, { '8|14190006': 2 });
+
+  await svc.syncAllToGoogleDrive();
+  assert.strictEqual(payloads[1].action, 'sync_all');
+  assert.deepStrictEqual(payloads[1].kttxDeductions, { '8|14190006': 2 });
+});
+
+test('savePracticeAttemptsBatch bỏ qua ghi localStorage khi > 200 lượt nhưng giữ đủ trong RAM cache và processPracticeQueue hỗ trợ incremental', async () => {
+  const store = new Map();
+  const localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k)
+  };
+  const win = { AsianSchoolExamTiming: require('../src/core/exam-timing.js'), addEventListener() {} };
+  const ctx = { window: win, self: win, localStorage, console, Date, Math, Map, Set, JSON, require, setTimeout, clearTimeout };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/normalize.js'), 'utf8'), ctx);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/storage-service.js'), 'utf8'), ctx);
+  const svc = win.AsianSchoolStorage;
+
+  const manyRows = Array.from({ length: 210 }, (_, idx) => ({
+    id: `ram_only_${idx + 1}`,
+    mode: 'practice',
+    grade: 10,
+    studentClass: '10/15',
+    studentId: `14170${String(idx).padStart(3, '0')}`,
+    fullName: `Hoc Sinh ${idx + 1}`,
+    score: 8.5,
+    finalScore: 8.5,
+    submittedAt: '2026-12-11T00:30:00Z'
+  }));
+  svc.savePracticeAttemptsBatch(manyRows);
+  assert.strictEqual(store.has('asian_school_practice_attempt_details_v1'), false, 'Vượt 200 lượt phải bỏ qua ghi localStorage để không treo trình duyệt');
+  assert.strictEqual(svc.getPracticeAttempts().length, 210, 'RAM cache vẫn phải giữ đủ 210 lượt');
+
+  svc.saveConfig({ googleDriveWebhookUrl: 'https://script.google.com/macros/s/test/exec' });
+  const sentActions = [];
+  svc.postToWebhook = async (_url, payload) => {
+    sentActions.push(payload.action);
+    return { success: true, data: { success: true } };
+  };
+
+  const initialRows = [
+    { id: 'inc_1', mode: 'practice', grade: 10, studentClass: '10/15', studentId: '14170001', fullName: 'HS 1', score: 9, finalScore: 9, submittedAt: '2026-12-11T00:20:00Z' },
+    { id: 'inc_2', mode: 'practice', grade: 10, studentClass: '10/15', studentId: '14170002', fullName: 'HS 2', score: 8, finalScore: 8, submittedAt: '2026-12-11T00:21:00Z' }
+  ];
+  await svc.processPracticeQueue(initialRows, null, { activeIds: new Set(['inc_1', 'inc_2']), incremental: false });
+  const initialStatus = svc.getPracticeSyncStatus();
+  assert.strictEqual(initialStatus.totalInQueue, 2);
+  assert.strictEqual(initialStatus.syncedCount, 2);
+  assert.strictEqual(initialStatus.pendingCount, 0);
+
+  const deltaRows = [
+    { id: 'inc_3', mode: 'practice', grade: 10, studentClass: '10/15', studentId: '14170003', fullName: 'HS 3', score: 9.5, finalScore: 9.5, submittedAt: '2026-12-11T00:25:00Z' }
+  ];
+  const pushedDelta = await svc.processPracticeQueue(deltaRows, null, { activeIds: new Set(['inc_1', 'inc_2', 'inc_3']), incremental: true });
+  assert.strictEqual(pushedDelta, 1);
+  assert.strictEqual(svc.getPracticeSyncStatus().totalInQueue, 3);
+  assert.strictEqual(svc.getPracticeSyncStatus().syncedCount, 3);
+  assert.strictEqual(svc.getPracticeSyncStatus().pendingCount, 0);
+
+  sentActions.length = 0;
+  const retryRes = await svc.retryPracticeQueueSync({ forceResend: true });
+  assert.strictEqual(retryRes.pushed, 3, 'retryPracticeQueueSync phải gửi đủ cả 3 dòng đã tích lũy');
+  assert.strictEqual(sentActions[0], 'sync_practice_batch');
 });
