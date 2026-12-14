@@ -561,6 +561,69 @@ export function useAdminController() {
     }
   );
 
+  const handleUpdateClassKttxRule = (className, rulePatch) => {
+    const cleanClass = String(className || '').trim();
+    if (!cleanClass) return;
+    const latestCfg = (typeof window !== 'undefined' && window.AsianSchoolStorage?.getConfig?.()) || config || {};
+    const curRules = latestCfg.kttxClassRules && typeof latestCfg.kttxClassRules === 'object' ? latestCfg.kttxClassRules : {};
+    const nextRules = { ...curRules };
+    if (rulePatch === null) {
+      delete nextRules[cleanClass];
+    } else {
+      const mergedRule = { ...(curRules[cleanClass] || {}), ...(rulePatch || {}) };
+      const pickMode = ['first', 'latest', 'highest'].includes(mergedRule.pickMode) ? mergedRule.pickMode : 'highest';
+      const startAt = String(mergedRule.startAt || '').trim();
+      const endAt = String(mergedRule.endAt || '').trim();
+      if (!startAt && !endAt && pickMode === 'highest') {
+        delete nextRules[cleanClass];
+      } else {
+        nextRules[cleanClass] = { startAt, endAt, pickMode };
+      }
+    }
+    try {
+      const updated = window.AsianSchoolStorage?.saveConfig?.({ kttxClassRules: nextRules });
+      setConfig(updated || { ...latestCfg, kttxClassRules: nextRules });
+    } catch {
+      setConfig({ ...latestCfg, kttxClassRules: nextRules });
+    }
+    showToast(
+      rulePatch === null
+        ? `Đã đưa quy tắc tính KTTX lớp ${cleanClass} về mặc định.`
+        : `Đã cập nhật bộ lọc lượt KTTX cho lớp ${cleanClass}.`,
+      'success',
+      'Bộ Lọc Lượt KTTX'
+    );
+  };
+
+  const handleSetStudentSelectedAttempts = (gradeVal, studentId, attemptKeysOrNull) => {
+    const cleanId = String(studentId || '').trim();
+    if (!cleanId) return;
+    const key = `${gradeVal}|${cleanId}`;
+    const latestCfg = (typeof window !== 'undefined' && window.AsianSchoolStorage?.getConfig?.()) || config || {};
+    const curSel = latestCfg.kttxStudentSelectedAttempts && typeof latestCfg.kttxStudentSelectedAttempts === 'object'
+      ? latestCfg.kttxStudentSelectedAttempts
+      : {};
+    const nextSel = { ...curSel };
+    if (attemptKeysOrNull === null) {
+      delete nextSel[key];
+    } else {
+      nextSel[key] = Array.from(new Set((Array.isArray(attemptKeysOrNull) ? attemptKeysOrNull : []).map(k => String(k || '').trim()).filter(Boolean)));
+    }
+    try {
+      const updated = window.AsianSchoolStorage?.saveConfig?.({ kttxStudentSelectedAttempts: nextSel });
+      setConfig(updated || { ...latestCfg, kttxStudentSelectedAttempts: nextSel });
+    } catch {
+      setConfig({ ...latestCfg, kttxStudentSelectedAttempts: nextSel });
+    }
+    showToast(
+      attemptKeysOrNull === null
+        ? `Đã chuyển học sinh ${cleanId} về tính KTTX theo quy tắc chung của lớp.`
+        : `Đã lưu lựa chọn ${nextSel[key].length} lượt tính KTTX riêng cho học sinh ${cleanId}.`,
+      attemptKeysOrNull === null ? 'info' : 'success',
+      'Chọn Lượt KTTX'
+    );
+  };
+
   // Filtered submissions
   const filteredSubmissions = useMemo(() => {
     const list = submissionRows(submissions, practiceSubs, practiceAttempts).filter(s => {
@@ -782,6 +845,8 @@ export function useAdminController() {
     handleRebuildKttxSheets,
     handleToggleExcludePracticeAttempt,
     handleToggleApprovePracticeAttempt,
+    handleUpdateClassKttxRule,
+    handleSetStudentSelectedAttempts,
     handlePurgeExamData,
     filteredSubmissions,
     currentAnswerData,

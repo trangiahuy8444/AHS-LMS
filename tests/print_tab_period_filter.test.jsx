@@ -375,4 +375,54 @@ describe('Phân tách dữ liệu Giữa HK1 và Cuối HK1 trong PrintTab', () 
     expect(screen.getByText('Thiếu 1 lượt (3/4)')).toBeTruthy();
     expect(screen.queryByText('GV giữ lại: 1 lượt')).toBeNull();
   });
+
+  it('Admin có thể lọc khung giờ theo lớp, đổi cách lấy lượt (đầu tiên / gần nhất / cao nhất) và tích chọn từng lượt riêng', () => {
+    const inClassAttempts = [
+      { id: 'dec14_1', mode: 'practice', grade: 8, studentClass: '8/19', studentId: '819002', fullName: 'Học Sinh Cuối HK1', score: 6.5, finalScore: 6.5, durationSeconds: 200, violations: 0, submittedAt: '2026-12-14T03:56:00.000Z' },
+      { id: 'dec14_2', mode: 'practice', grade: 8, studentClass: '8/19', studentId: '819002', fullName: 'Học Sinh Cuối HK1', score: 7.5, finalScore: 7.5, durationSeconds: 210, violations: 0, submittedAt: '2026-12-14T04:00:00.000Z' },
+      { id: 'dec14_3', mode: 'practice', grade: 8, studentClass: '8/19', studentId: '819002', fullName: 'Học Sinh Cuối HK1', score: 7, finalScore: 7, durationSeconds: 220, violations: 0, submittedAt: '2026-12-14T04:05:00.000Z' },
+      { id: 'dec14_4', mode: 'practice', grade: 8, studentClass: '8/19', studentId: '819002', fullName: 'Học Sinh Cuối HK1', score: 8.5, finalScore: 8.5, durationSeconds: 230, violations: 0, submittedAt: '2026-12-14T04:10:00.000Z' }
+    ];
+
+    render(<PrintTabHarness initialType="practice" initialPeriod="final" extraAttempts={inClassAttempts} />);
+    expect(screen.getByText('6/4 (6 lượt)')).toBeTruthy();
+    // Top 4 highest = (9 + 8.5 + 8 + 7.5) / 4 = 8.25 -> 8.3
+    expect(screen.getByText('8.3')).toBeTruthy();
+
+    // Lọc chỉ lấy các lượt tại lớp từ ngày 14/12/2026
+    const startInput = screen.getByLabelText('Từ thời điểm lớp 8/19');
+    fireEvent.change(startInput, { target: { value: '2026-12-14T00:00' } });
+    expect(screen.getByText('4/4 (4 lượt)')).toBeTruthy();
+    expect(screen.getByText('Ngoài khung giờ: 2 lượt')).toBeTruthy();
+    // TB 4 lượt ngày 14/12 = (8.5 + 7.5 + 7 + 6.5) / 4 = 7.375 -> 7.4
+    expect(screen.getByText('7.4')).toBeTruthy();
+
+    // Đưa lớp về mặc định -> lại đủ 6 lượt & 8.3
+    fireEvent.click(screen.getByRole('button', { name: /Về mặc định/i }));
+    expect(screen.getByText('6/4 (6 lượt)')).toBeTruthy();
+    expect(screen.getByText('8.3')).toBeTruthy();
+
+    // Đổi cách lấy sang "Các lượt hợp lệ đầu tiên" -> (8 + 9 + 6.5 + 7.5) / 4 = 7.75 -> 7.8
+    const pickSelect = screen.getByLabelText('Cách lấy lượt lớp 8/19');
+    fireEvent.change(pickSelect, { target: { value: 'first' } });
+    expect(screen.getByText('7.8')).toBeTruthy();
+
+    // Đổi sang "Các lượt hợp lệ gần nhất" -> (6.5 + 7.5 + 7 + 8.5) / 4 = 7.4
+    fireEvent.change(pickSelect, { target: { value: 'latest' } });
+    expect(screen.getByText('7.4')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Về mặc định/i }));
+    expect(screen.getByText('8.3')).toBeTruthy();
+
+    // Chọn tay từng lượt cho HS trong 📋 Chọn lượt
+    fireEvent.click(screen.getByRole('button', { name: /Chọn lượt làm Học Sinh Cuối HK1/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Chọn 4 lượt gần nhất/i }));
+    expect(screen.getByText('🎯 GV chọn tay (4 lượt)')).toBeTruthy();
+    expect(screen.getByText('4/4 (4 lượt)')).toBeTruthy();
+    expect(screen.getByText('7.4')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Theo quy tắc lớp/i }));
+    expect(screen.getByText('6/4 (6 lượt)')).toBeTruthy();
+    expect(screen.getByText('8.3')).toBeTruthy();
+  });
 });

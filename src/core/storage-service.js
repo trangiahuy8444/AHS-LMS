@@ -101,7 +101,9 @@
     },
     kttxDeductions: {},
     excludedPracticeAttemptIds: {},
-    approvedPracticeAttemptIds: {}
+    approvedPracticeAttemptIds: {},
+    kttxClassRules: {},
+    kttxStudentSelectedAttempts: {}
   };
 
   function isRecoveredAssessmentRecord(sub) {
@@ -2084,7 +2086,9 @@
           ...(isPractice ? {
             kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
             excludedPracticeAttemptIds: cfg.excludedPracticeAttemptIds && typeof cfg.excludedPracticeAttemptIds === 'object' ? cfg.excludedPracticeAttemptIds : {},
-            approvedPracticeAttemptIds: cfg.approvedPracticeAttemptIds && typeof cfg.approvedPracticeAttemptIds === 'object' ? cfg.approvedPracticeAttemptIds : {}
+            approvedPracticeAttemptIds: cfg.approvedPracticeAttemptIds && typeof cfg.approvedPracticeAttemptIds === 'object' ? cfg.approvedPracticeAttemptIds : {},
+            kttxClassRules: cfg.kttxClassRules && typeof cfg.kttxClassRules === 'object' ? cfg.kttxClassRules : {},
+            kttxStudentSelectedAttempts: cfg.kttxStudentSelectedAttempts && typeof cfg.kttxStudentSelectedAttempts === 'object' ? cfg.kttxStudentSelectedAttempts : {}
           } : {}),
           syncedAt: new Date().toISOString()
         };
@@ -2111,6 +2115,8 @@
           kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
           excludedPracticeAttemptIds: cfg.excludedPracticeAttemptIds && typeof cfg.excludedPracticeAttemptIds === 'object' ? cfg.excludedPracticeAttemptIds : {},
           approvedPracticeAttemptIds: cfg.approvedPracticeAttemptIds && typeof cfg.approvedPracticeAttemptIds === 'object' ? cfg.approvedPracticeAttemptIds : {},
+          kttxClassRules: cfg.kttxClassRules && typeof cfg.kttxClassRules === 'object' ? cfg.kttxClassRules : {},
+          kttxStudentSelectedAttempts: cfg.kttxStudentSelectedAttempts && typeof cfg.kttxStudentSelectedAttempts === 'object' ? cfg.kttxStudentSelectedAttempts : {},
           syncedAt: new Date().toISOString()
         };
         const res = await this.postToWebhook(url, payload);
@@ -2137,6 +2143,8 @@
           kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
           excludedPracticeAttemptIds: cfg.excludedPracticeAttemptIds && typeof cfg.excludedPracticeAttemptIds === 'object' ? cfg.excludedPracticeAttemptIds : {},
           approvedPracticeAttemptIds: cfg.approvedPracticeAttemptIds && typeof cfg.approvedPracticeAttemptIds === 'object' ? cfg.approvedPracticeAttemptIds : {},
+          kttxClassRules: cfg.kttxClassRules && typeof cfg.kttxClassRules === 'object' ? cfg.kttxClassRules : {},
+          kttxStudentSelectedAttempts: cfg.kttxStudentSelectedAttempts && typeof cfg.kttxStudentSelectedAttempts === 'object' ? cfg.kttxStudentSelectedAttempts : {},
           timestamp: new Date().toISOString()
         };
         const res = await this.postToWebhook(url, payload);
@@ -2593,6 +2601,8 @@
           kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
           excludedPracticeAttemptIds: cfg.excludedPracticeAttemptIds && typeof cfg.excludedPracticeAttemptIds === 'object' ? cfg.excludedPracticeAttemptIds : {},
           approvedPracticeAttemptIds: cfg.approvedPracticeAttemptIds && typeof cfg.approvedPracticeAttemptIds === 'object' ? cfg.approvedPracticeAttemptIds : {},
+          kttxClassRules: cfg.kttxClassRules && typeof cfg.kttxClassRules === 'object' ? cfg.kttxClassRules : {},
+          kttxStudentSelectedAttempts: cfg.kttxStudentSelectedAttempts && typeof cfg.kttxStudentSelectedAttempts === 'object' ? cfg.kttxStudentSelectedAttempts : {},
           jsonContent: JSON.stringify(all, null, 2),
           csvContent: this.exportSubmissionsCSV(),
           timestamp: new Date().toISOString()

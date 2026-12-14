@@ -897,3 +897,145 @@ test('approvedPracticeAttemptIds được gửi trong rebuildKttx/syncAll và Ap
   const kttxReverted = sheets.get('Quy_Doi_KTTX').getRange(2, 1, 1, 12).getValues()[0];
   assert.strictEqual(kttxReverted[7], 3, 'Khi hủy giữ lại, Quy_Doi_KTTX quay về 3 lượt hợp lệ');
 });
+
+test('kttxClassRules & kttxStudentSelectedAttempts được gửi trong rebuildKttx/syncAll và Apps Script lọc đúng khung giờ lớp 8/21', async () => {
+  const store = new Map();
+  const localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k)
+  };
+  const win = { AsianSchoolExamTiming: require('../src/core/exam-timing.js'), addEventListener() {} };
+  const ctx = { window: win, self: win, localStorage, console, Date, Math, Map, Set, JSON, require, setTimeout, clearTimeout };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/normalize.js'), 'utf8'), ctx);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/storage-service.js'), 'utf8'), ctx);
+  const svc = win.AsianSchoolStorage;
+
+  const sentPayloads = [];
+  const rulesObj = { '8/21': { startAt: '2026-12-14T03:50:00.000Z', endAt: '', pickMode: 'latest' } };
+  const selectedObj = { '8|819001': ['other_first_1', 'other_first_2'] };
+  svc.saveConfig({
+    googleDriveWebhookUrl: 'https://script.google.com/macros/s/test/exec',
+    kttxClassRules: rulesObj,
+    kttxStudentSelectedAttempts: selectedObj
+  });
+  svc.postToWebhook = async (_url, payload) => {
+    sentPayloads.push(payload);
+    return { success: true, data: { success: true, message: 'OK' } };
+  };
+
+  await svc.rebuildKttxOnGoogleSheets();
+  assert.strictEqual(sentPayloads[0].action, 'rebuild_kttx');
+  assert.strictEqual(sentPayloads[0].kttxClassRules['8/21'].pickMode, 'latest');
+  assert.strictEqual(sentPayloads[0].kttxStudentSelectedAttempts['8|819001'].length, 2);
+
+  await svc.syncAllToGoogleDrive();
+  assert.strictEqual(sentPayloads[1].action, 'sync_all');
+  assert.strictEqual(sentPayloads[1].kttxClassRules['8/21'].startAt, '2026-12-14T03:50:00.000Z');
+
+  const jsx = fs.readFileSync(path.join(__dirname, '../src/admin/config/DriveSyncCard.jsx'), 'utf8');
+  const startMarker = '{`/**';
+  const endMarker = '`}\n';
+  const sIdx = jsx.indexOf(startMarker);
+  const eIdx = jsx.indexOf(endMarker, sIdx);
+  const appsScriptCode = jsx.slice(sIdx + 2, eIdx);
+
+  const sheets = new Map();
+  const makeSheet = (name) => {
+    const grid = [];
+    const chain = { setFontWeight: () => chain, setBackground: () => chain, setFontColor: () => chain };
+    return {
+      _name: name,
+      getLastRow: () => {
+        while (grid.length > 0 && grid[grid.length - 1].every(v => v === '' || v === undefined)) grid.pop();
+        return grid.length;
+      },
+      getLastColumn: () => grid.reduce((m, r) => Math.max(m, r.length), 0),
+      appendRow: (row) => grid.push([...row]),
+      setFrozenRows: () => {},
+      getRange: (row, col, numRows = 1, numCols = 1) => ({
+        ...chain,
+        getValues: () => Array.from({ length: numRows }, (_, r) =>
+          Array.from({ length: numCols }, (_, c) => {
+            const v = (grid[row - 1 + r] || [])[col - 1 + c];
+            return v === undefined ? '' : v;
+          })
+        ),
+        setValues: (vals) => {
+          for (let r = 0; r < vals.length; r++) {
+            const rr = row - 1 + r;
+            while (grid.length <= rr) grid.push([]);
+            for (let c = 0; c < vals[r].length; c++) grid[rr][col - 1 + c] = vals[r][c];
+          }
+          return chain;
+        },
+        clearContent: () => {
+          for (let r = 0; r < numRows; r++) {
+            const rr = row - 1 + r;
+            if (grid[rr]) for (let c = 0; c < numCols; c++) grid[rr][col - 1 + c] = '';
+          }
+          while (grid.length > 0 && grid[grid.length - 1].every(v => v === '' || v === undefined)) grid.pop();
+          return chain;
+        }
+      })
+    };
+  };
+  const fakeSs = {
+    getName: () => 'AHS_BangDiem_2026',
+    getUrl: () => 'https://example.com',
+    getSheetByName: (n) => sheets.get(n) || null,
+    insertSheet: (n) => { const s = makeSheet(n); sheets.set(n, s); return s; }
+  };
+  const propsStore = new Map();
+  const gsCtx = {
+    Date, Math, JSON, String, Number, Boolean, Array, Object, RegExp, Error,
+    Logger: { log() {} },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => propsStore.get(k) || '',
+        setProperty: (k, v) => propsStore.set(k, String(v))
+      })
+    },
+    Utilities: { formatDate: () => '2026_12_14_1100' },
+    SpreadsheetApp: { getActiveSpreadsheet: () => fakeSs, create: () => fakeSs, open: () => fakeSs },
+    DriveApp: { getFilesByName: () => ({ hasNext: () => false }), getFoldersByName: () => ({ hasNext: () => false }), createFolder: () => ({ createFile() {} }) },
+    ContentService: { MimeType: { JSON: 'application/json' }, createTextOutput: (t) => ({ _text: t, setMimeType() { return this; } }) }
+  };
+  vm.runInNewContext(appsScriptCode, gsCtx);
+  gsCtx.initSheet();
+
+  const callGs = (payload) => JSON.parse(gsCtx.doPost({ postData: { contents: JSON.stringify(payload) } })._text);
+  callGs({
+    action: 'sync_practice_batch',
+    submissions: [
+      // Lớp 8/21: 2 lượt cũ (9, 10) ngày 08/12 + 4 lượt tại lớp (6, 7, 8, 9) ngày 14/12
+      { id: 'c821_old_1', studentId: '821001', fullName: 'HS 8/21', grade: 8, studentClass: '8/21', attemptNumber: 1, finalScore: 9, mcqPoints: 9, durationSeconds: 200, violations: 0, submittedAt: '2026-12-08T01:00:00Z', examPeriod: 'final' },
+      { id: 'c821_old_2', studentId: '821001', fullName: 'HS 8/21', grade: 8, studentClass: '8/21', attemptNumber: 2, finalScore: 10, mcqPoints: 10, durationSeconds: 200, violations: 0, submittedAt: '2026-12-08T02:00:00Z', examPeriod: 'final' },
+      { id: 'c821_new_1', studentId: '821001', fullName: 'HS 8/21', grade: 8, studentClass: '8/21', attemptNumber: 3, finalScore: 6, mcqPoints: 6, durationSeconds: 200, violations: 0, submittedAt: '2026-12-14T03:55:00Z', examPeriod: 'final' },
+      { id: 'c821_new_2', studentId: '821001', fullName: 'HS 8/21', grade: 8, studentClass: '8/21', attemptNumber: 4, finalScore: 7, mcqPoints: 7, durationSeconds: 200, violations: 0, submittedAt: '2026-12-14T04:00:00Z', examPeriod: 'final' },
+      { id: 'c821_new_3', studentId: '821001', fullName: 'HS 8/21', grade: 8, studentClass: '8/21', attemptNumber: 5, finalScore: 8, mcqPoints: 8, durationSeconds: 200, violations: 0, submittedAt: '2026-12-14T04:05:00Z', examPeriod: 'final' },
+      { id: 'c821_new_4', studentId: '821001', fullName: 'HS 8/21', grade: 8, studentClass: '8/21', attemptNumber: 6, finalScore: 9, mcqPoints: 9, durationSeconds: 200, violations: 0, submittedAt: '2026-12-14T04:10:00Z', examPeriod: 'final' },
+      // Lớp 8/19 không bị giới hạn giờ, nhưng HS 819001 được chọn tay 2 lượt cụ thể (8, 6)
+      { id: 'other_first_1', studentId: '819001', fullName: 'HS 8/19', grade: 8, studentClass: '8/19', attemptNumber: 1, finalScore: 8, mcqPoints: 8, durationSeconds: 200, violations: 0, submittedAt: '2026-12-08T01:00:00Z', examPeriod: 'final' },
+      { id: 'other_first_2', studentId: '819001', fullName: 'HS 8/19', grade: 8, studentClass: '8/19', attemptNumber: 2, finalScore: 6, mcqPoints: 6, durationSeconds: 200, violations: 0, submittedAt: '2026-12-08T02:00:00Z', examPeriod: 'final' },
+      { id: 'other_extra_3', studentId: '819001', fullName: 'HS 8/19', grade: 8, studentClass: '8/19', attemptNumber: 3, finalScore: 10, mcqPoints: 10, durationSeconds: 200, violations: 0, submittedAt: '2026-12-08T03:00:00Z', examPeriod: 'final' }
+    ],
+    kttxClassRules: rulesObj,
+    kttxStudentSelectedAttempts: selectedObj
+  });
+
+  const kttxRows = sheets.get('Quy_Doi_KTTX').getRange(2, 1, 2, 12).getValues();
+  const row821 = kttxRows.find(r => r[0] === '821001');
+  const row819 = kttxRows.find(r => r[0] === '819001');
+  assert.strictEqual(row821[7], 4, 'Lớp 8/21 chỉ tính đúng 4 lượt trong khung giờ');
+  assert.strictEqual(row821[8], 4, 'Tổng lượt trong khung giờ lớp 8/21 là 4');
+  assert.strictEqual(row821[10], 7.5, 'TB 4 lượt tại lớp = (6+7+8+9)/4 = 7.5');
+
+  assert.strictEqual(row819[7], 2, 'HS 819001 chọn tay 2 lượt phải đếm đúng 2 lượt');
+  assert.strictEqual(row819[10], 3.5, 'TB = (8+6)/4 = 3.5, bỏ qua lượt 10 điểm không chọn');
+
+  // Chạy tay tinhLaiQuyDoiKTTX vẫn giữ nguyên quy tắc đã lưu
+  gsCtx.tinhLaiQuyDoiKTTX();
+  const afterManual = sheets.get('Quy_Doi_KTTX').getRange(2, 1, 2, 12).getValues().find(r => r[0] === '821001');
+  assert.strictEqual(afterManual[10], 7.5);
+});

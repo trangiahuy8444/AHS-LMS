@@ -3,6 +3,28 @@ import { useAdmin } from '../AdminContext.js';
 import { getStudentsByClass, verifyStudentLms } from '../../core/roster-data.js';
 import { submissionRows, getRecordPeriod, getPracticeAttemptKey } from '../practiceSubmissions.js';
 
+function toLocalDateTimeInputValue(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function fromLocalDateTimeInputValue(localStr) {
+  if (!localStr || !String(localStr).trim()) return '';
+  const d = new Date(localStr);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString();
+}
+
+function formatShortVnDateTime(isoStr) {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+}
+
 export default function PrintTab() {
   const {
     submissions,
@@ -23,6 +45,8 @@ export default function PrintTab() {
     handleRebuildKttxSheets,
     handleToggleExcludePracticeAttempt,
     handleToggleApprovePracticeAttempt,
+    handleUpdateClassKttxRule,
+    handleSetStudentSelectedAttempts,
     isSyncingDrive = false,
     config = {},
     setConfig
@@ -42,6 +66,77 @@ export default function PrintTab() {
     () => (config && config.approvedPracticeAttemptIds && typeof config.approvedPracticeAttemptIds === 'object' ? config.approvedPracticeAttemptIds : {}),
     [config]
   );
+  const kttxClassRules = useMemo(
+    () => (config && config.kttxClassRules && typeof config.kttxClassRules === 'object' ? config.kttxClassRules : {}),
+    [config]
+  );
+  const kttxStudentSelectedAttempts = useMemo(
+    () => (config && config.kttxStudentSelectedAttempts && typeof config.kttxStudentSelectedAttempts === 'object' ? config.kttxStudentSelectedAttempts : {}),
+    [config]
+  );
+
+  const classRule = useMemo(
+    () => (activePeriod === 'final' && kttxClassRules[printClass] && typeof kttxClassRules[printClass] === 'object'
+      ? kttxClassRules[printClass]
+      : {}),
+    [activePeriod, kttxClassRules, printClass]
+  );
+  const pickMode = ['first', 'latest', 'highest'].includes(classRule.pickMode) ? classRule.pickMode : 'highest';
+  const startMs = classRule.startAt ? Date.parse(classRule.startAt) : NaN;
+  const endMs = classRule.endAt ? Date.parse(classRule.endAt) : NaN;
+  const hasTimeWindow = Number.isFinite(startMs) || Number.isFinite(endMs);
+  const hasCustomClassRule = hasTimeWindow || pickMode !== 'highest';
+
+  const updateClassKttxRule = (className, rulePatch) => {
+    if (typeof handleUpdateClassKttxRule === 'function') {
+      handleUpdateClassKttxRule(className, rulePatch);
+      return;
+    }
+    const cleanClass = String(className || '').trim();
+    if (!cleanClass) return;
+    const nextRules = { ...kttxClassRules };
+    if (rulePatch === null) {
+      delete nextRules[cleanClass];
+    } else {
+      const mergedRule = { ...(kttxClassRules[cleanClass] || {}), ...(rulePatch || {}) };
+      const mode = ['first', 'latest', 'highest'].includes(mergedRule.pickMode) ? mergedRule.pickMode : 'highest';
+      const startAt = String(mergedRule.startAt || '').trim();
+      const endAt = String(mergedRule.endAt || '').trim();
+      if (!startAt && !endAt && mode === 'highest') {
+        delete nextRules[cleanClass];
+      } else {
+        nextRules[cleanClass] = { startAt, endAt, pickMode: mode };
+      }
+    }
+    try {
+      const updated = window.AsianSchoolStorage?.saveConfig?.({ kttxClassRules: nextRules });
+      if (setConfig) setConfig(updated || { ...config, kttxClassRules: nextRules });
+    } catch {
+      if (setConfig) setConfig({ ...config, kttxClassRules: nextRules });
+    }
+  };
+
+  const setStudentSelectedAttempts = (gradeVal, studentId, attemptKeysOrNull) => {
+    if (typeof handleSetStudentSelectedAttempts === 'function') {
+      handleSetStudentSelectedAttempts(gradeVal, studentId, attemptKeysOrNull);
+      return;
+    }
+    const cleanId = String(studentId || '').trim();
+    if (!cleanId) return;
+    const mapKey = `${gradeVal}|${cleanId}`;
+    const nextSel = { ...kttxStudentSelectedAttempts };
+    if (attemptKeysOrNull === null) {
+      delete nextSel[mapKey];
+    } else {
+      nextSel[mapKey] = Array.from(new Set((Array.isArray(attemptKeysOrNull) ? attemptKeysOrNull : []).map(k => String(k || '').trim()).filter(Boolean)));
+    }
+    try {
+      const updated = window.AsianSchoolStorage?.saveConfig?.({ kttxStudentSelectedAttempts: nextSel });
+      if (setConfig) setConfig(updated || { ...config, kttxStudentSelectedAttempts: nextSel });
+    } catch {
+      if (setConfig) setConfig({ ...config, kttxStudentSelectedAttempts: nextSel });
+    }
+  };
 
   const updateLocalOverride = (attemptKey, activeField, oppositeField, curActive, curOpposite) => {
     const cleanKey = String(attemptKey || '').trim();
@@ -147,12 +242,18 @@ export default function PrintTab() {
       const isFast = hasDuration && durationSec < 120;
       const isViolated = violations > 2;
       const isAutoRejected = isFast || isViolated;
-      const isValidCk1 = !isExcluded && (isApprovedOverride || !isAutoRejected);
+      const subMs = sub.submittedAt ? Date.parse(sub.submittedAt) : NaN;
+      const isOutsideWindow = activePeriod === 'final' && hasTimeWindow && (
+        !Number.isFinite(subMs) ||
+        (Number.isFinite(startMs) && subMs < startMs) ||
+        (Number.isFinite(endMs) && subMs > endMs)
+      );
 
       const attemptItem = {
         attemptKey,
         id: sub.id || '',
         score: pts,
+        reportedAttempts,
         correctCount: sub.correctCount,
         totalQuestions: sub.totalQuestions,
         durationSeconds: durationSec,
@@ -164,27 +265,19 @@ export default function PrintTab() {
         isFast,
         isViolated,
         isAutoRejected,
-        isValidCk1,
+        isOutsideWindow,
+        isValidCk1: false,
+        isManualSelected: false,
+        isCountedInKttx: false,
         raw: sub
       };
 
       let entry = map.get(key);
       if (!entry) {
         entry = {
-          ...sub,
-          bestScore: 0,
-          hasActiveScore: false,
-          bestActiveSub: null,
-          scores: [],
-          validScores: [],
+          fallbackSub: sub,
           attemptsList: [],
-          invalidFastCount: 0,
-          invalidViolationCount: 0,
-          excludedCount: 0,
-          approvedOverrideCount: 0,
-          recordCount: 0,
           maxReportedAttempts: 0,
-          latestSubmittedAt: '',
           fallbackSubmittedAt: sub.submittedAt || '',
           allIds: []
         };
@@ -195,69 +288,118 @@ export default function PrintTab() {
       if (sub.submittedAt && (!entry.fallbackSubmittedAt || String(sub.submittedAt) > String(entry.fallbackSubmittedAt))) {
         entry.fallbackSubmittedAt = sub.submittedAt;
       }
-
-      if (isExcluded) {
-        entry.excludedCount += 1;
-      } else {
-        entry.scores.push(pts);
-        if (isValidCk1) entry.validScores.push(pts);
-        if (!isApprovedOverride && isFast) entry.invalidFastCount += 1;
-        if (!isApprovedOverride && isViolated) entry.invalidViolationCount += 1;
-        if (isApprovedOverride && isAutoRejected) entry.approvedOverrideCount += 1;
-        entry.recordCount += 1;
-        entry.maxReportedAttempts = Math.max(entry.maxReportedAttempts, reportedAttempts);
-        if (sub.submittedAt && (!entry.latestSubmittedAt || String(sub.submittedAt) > String(entry.latestSubmittedAt))) {
-          entry.latestSubmittedAt = sub.submittedAt;
-        }
-        if (!entry.hasActiveScore || pts >= entry.bestScore) {
-          entry.hasActiveScore = true;
-          entry.bestScore = pts;
-          entry.bestActiveSub = sub;
-        }
-      }
+      entry.maxReportedAttempts = Math.max(entry.maxReportedAttempts, reportedAttempts);
     });
+
+    const pickByMode = (candidates, count, mode) => {
+      if (mode === 'first') return candidates.slice(0, count);
+      if (mode === 'latest') return candidates.slice(-count);
+      return candidates.slice().sort((a, b) => b.score - a.score).slice(0, count);
+    };
+
     return Array.from(map.values())
       .map(entry => {
-        const key = String(entry.studentId || '').trim();
-        const baseSub = entry.bestActiveSub || entry;
-        const zeroedIfAllExcluded = entry.hasActiveScore
-          ? {}
-          : { score: 0, finalScore: 0, mcqPoints: 0, correctCount: undefined };
-        const gradeVal = Number(String(baseSub.grade || String(printClass || '').split('/')[0] || '').trim()) || 0;
-        const deductionRaw = kttxDeductions[`${gradeVal}|${key}`] ?? kttxDeductions[key] ?? 0;
-        const deductions = Math.max(0, Math.min(10, Math.round(Number(deductionRaw) || 0)));
-        const requiredAttempts = 4 + deductions;
-        const topValidScores = entry.validScores.slice().sort((a, b) => b - a).slice(0, requiredAttempts);
-        const validCount = entry.validScores.length;
-        const kttxScore = topValidScores.length > 0
-          ? Math.round((topValidScores.reduce((sum, v) => sum + v, 0) / requiredAttempts) * 10) / 10
-          : 0;
-        const topAll4 = entry.scores.slice().sort((a, b) => b - a).slice(0, 4);
-        const avgTop4 = topAll4.length > 0
-          ? Math.round((topAll4.reduce((sum, v) => sum + v, 0) / topAll4.length) * 10) / 10
-          : 0;
         const sortedAttempts = entry.attemptsList.slice().sort((a, b) => {
           const cmp = String(a.submittedAt || '').localeCompare(String(b.submittedAt || ''));
           return cmp !== 0 ? cmp : String(a.attemptKey || '').localeCompare(String(b.attemptKey || ''));
         });
-        const totalAttempts = entry.excludedCount > 0
-          ? entry.recordCount
+        const sampleSub = entry.fallbackSub;
+        const key = String(sampleSub.studentId || '').trim();
+        const gradeVal = Number(String(sampleSub.grade || String(printClass || '').split('/')[0] || '').trim()) || 0;
+        const deductionRaw = kttxDeductions[`${gradeVal}|${key}`] ?? kttxDeductions[key] ?? 0;
+        const deductions = Math.max(0, Math.min(10, Math.round(Number(deductionRaw) || 0)));
+        const requiredAttempts = 4 + deductions;
+
+        const manualRaw = activePeriod === 'final' ? kttxStudentSelectedAttempts[`${gradeVal}|${key}`] : null;
+        const isManualSelection = Array.isArray(manualRaw);
+        const manualSet = isManualSelection ? new Set(manualRaw) : null;
+
+        const annotatedAttempts = sortedAttempts.map(att => {
+          const isManualSelected = isManualSelection && Boolean(att.attemptKey && manualSet.has(att.attemptKey));
+          const isValidCk1 = isManualSelection
+            ? isManualSelected
+            : (!att.isExcluded && !att.isOutsideWindow && (att.isApprovedOverride || !att.isAutoRejected));
+          return { ...att, isManualSelected, isValidCk1 };
+        });
+
+        const excludedCount = isManualSelection ? 0 : annotatedAttempts.filter(a => a.isExcluded).length;
+        const outsideWindowCount = isManualSelection ? 0 : annotatedAttempts.filter(a => !a.isExcluded && a.isOutsideWindow).length;
+        const activeAttempts = isManualSelection
+          ? annotatedAttempts.filter(a => a.isManualSelected)
+          : annotatedAttempts.filter(a => !a.isExcluded && !a.isOutsideWindow);
+        const validCandidates = isManualSelection
+          ? activeAttempts
+          : activeAttempts.filter(a => a.isValidCk1);
+
+        const chosen = isManualSelection
+          ? validCandidates.slice(0, Math.max(requiredAttempts, validCandidates.length))
+          : pickByMode(validCandidates, requiredAttempts, pickMode);
+        const chosenKeys = new Set(chosen.map(c => c.attemptKey).filter(Boolean));
+        const finalAttempts = annotatedAttempts.map(att => ({
+          ...att,
+          isCountedInKttx: Boolean(att.attemptKey && chosenKeys.has(att.attemptKey))
+        }));
+
+        const invalidFastCount = isManualSelection ? 0 : activeAttempts.filter(a => !a.isApprovedOverride && a.isFast).length;
+        const invalidViolationCount = isManualSelection ? 0 : activeAttempts.filter(a => !a.isApprovedOverride && a.isViolated).length;
+        const approvedOverrideCount = isManualSelection ? 0 : activeAttempts.filter(a => a.isApprovedOverride && a.isAutoRejected).length;
+
+        let bestScore = 0;
+        let hasActiveScore = false;
+        let bestActiveSub = null;
+        let latestActiveSubmittedAt = '';
+        let activeMaxReported = 0;
+        const scores = [];
+        activeAttempts.forEach(a => {
+          scores.push(a.score);
+          activeMaxReported = Math.max(activeMaxReported, a.reportedAttempts);
+          if (a.submittedAt && (!latestActiveSubmittedAt || String(a.submittedAt) > String(latestActiveSubmittedAt))) {
+            latestActiveSubmittedAt = a.submittedAt;
+          }
+          if (!hasActiveScore || a.score >= bestScore) {
+            hasActiveScore = true;
+            bestScore = a.score;
+            bestActiveSub = a.raw;
+          }
+        });
+
+        const baseSub = bestActiveSub || sampleSub;
+        const zeroedIfNoneActive = hasActiveScore
+          ? {}
+          : { score: 0, finalScore: 0, mcqPoints: 0, correctCount: undefined };
+
+        const validCount = validCandidates.length;
+        const denominator = isManualSelection ? Math.max(requiredAttempts, chosen.length) : requiredAttempts;
+        const kttxScore = chosen.length > 0
+          ? Math.round((chosen.reduce((sum, v) => sum + v.score, 0) / denominator) * 10) / 10
+          : 0;
+        const topAll4 = scores.slice().sort((a, b) => b - a).slice(0, 4);
+        const avgTop4 = topAll4.length > 0
+          ? Math.round((topAll4.reduce((sum, v) => sum + v, 0) / topAll4.length) * 10) / 10
+          : 0;
+
+        const recordCount = activeAttempts.length;
+        const totalAttempts = (isManualSelection || excludedCount > 0 || hasTimeWindow)
+          ? recordCount
           : (activePeriod === 'final'
-              ? (entry.recordCount > 1 ? entry.recordCount : Math.max(entry.recordCount, entry.maxReportedAttempts))
-              : Math.max(entry.recordCount, entry.maxReportedAttempts));
+              ? (recordCount > 1 ? recordCount : Math.max(recordCount, activeMaxReported))
+              : Math.max(recordCount, activeMaxReported));
+
         return {
           ...baseSub,
-          ...zeroedIfAllExcluded,
-          bestScore: entry.hasActiveScore ? entry.bestScore : 0,
-          scores: entry.scores,
-          validScores: entry.validScores,
-          attemptsList: sortedAttempts,
-          invalidFastCount: entry.invalidFastCount,
-          invalidViolationCount: entry.invalidViolationCount,
-          excludedCount: entry.excludedCount,
-          approvedOverrideCount: entry.approvedOverrideCount,
-          recordCount: entry.recordCount,
-          maxReportedAttempts: entry.maxReportedAttempts,
+          ...zeroedIfNoneActive,
+          bestScore: hasActiveScore ? bestScore : 0,
+          scores,
+          validScores: validCandidates.map(c => c.score),
+          attemptsList: finalAttempts,
+          invalidFastCount,
+          invalidViolationCount,
+          excludedCount,
+          outsideWindowCount,
+          approvedOverrideCount,
+          isManualSelection,
+          recordCount,
+          maxReportedAttempts: activeMaxReported,
           allIds: entry.allIds,
           gradeVal,
           deductions,
@@ -267,7 +409,7 @@ export default function PrintTab() {
           kttxColLabel: gradeVal === 10 ? 'KTTX 3' : 'KTTX 2',
           avgTop4,
           totalAttempts,
-          submittedAt: entry.latestSubmittedAt || entry.fallbackSubmittedAt || baseSub.submittedAt
+          submittedAt: latestActiveSubmittedAt || entry.fallbackSubmittedAt || baseSub.submittedAt
         };
       })
       .sort((a, b) => {
@@ -276,7 +418,7 @@ export default function PrintTab() {
         if (posA !== posB) return posA - posB;
         return (a.studentId || '').localeCompare(b.studentId || '', undefined, { numeric: true });
       });
-  }, [practiceSubs, practiceAttempts, printClass, activePeriod, classRoster, kttxDeductions, excludedPracticeAttemptIds, approvedPracticeAttemptIds]);
+  }, [practiceSubs, practiceAttempts, printClass, activePeriod, classRoster, kttxDeductions, excludedPracticeAttemptIds, approvedPracticeAttemptIds, hasTimeWindow, startMs, endMs, pickMode, kttxStudentSelectedAttempts]);
 
   const formatConfirmedTime = (val) => {
     if (!val) return '';
@@ -711,10 +853,100 @@ export default function PrintTab() {
             </div>
 
             {activePeriod === 'final' && (
-              <div className="no-print print:hidden rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-2.5 text-xs text-indigo-950 flex flex-wrap items-center justify-between gap-2">
-                <span>
-                  <strong>Quy định số lượt KTTX &amp; duyệt lượt làm:</strong> Mặc định mỗi HS tính TB <strong>4 lượt hợp lệ</strong> (≥ 2 phút, ≤ 2 vi phạm). Sửa ô <strong>Lượt Y/C</strong> hoặc <strong>Trừ</strong> để tăng số lượt yêu cầu; bấm <strong>📋 Chọn lượt</strong> ở từng HS để <strong>🚫 Bỏ lượt</strong> sự cố 0 điểm hoặc bấm <strong>✅ Giữ lại</strong> nếu muốn công nhận lượt bị loại tự động (&lt;2p / &gt;2 VP), rồi bấm <em>Tính Lại Quy_Doi_KTTX (Sheets)</em> để đồng bộ Google Sheets.
-                </span>
+              <div className="space-y-2.5">
+                <div className="no-print print:hidden rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-2.5 text-xs text-indigo-950 flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong>Quy định số lượt KTTX &amp; duyệt lượt làm:</strong> Mặc định mỗi HS tính TB <strong>4 lượt hợp lệ</strong> (≥ 2 phút, ≤ 2 vi phạm). Sửa ô <strong>Lượt Y/C</strong> hoặc <strong>Trừ</strong> để tăng số lượt yêu cầu; bấm <strong>📋 Chọn lượt</strong> ở từng HS để <strong>🚫 Bỏ lượt</strong> sự cố 0 điểm, bấm <strong>✅ Giữ lại</strong> lượt bị loại (&lt;2p / &gt;2 VP) hoặc tích chọn trực tiếp từng lượt, rồi bấm <em>Tính Lại Quy_Doi_KTTX (Sheets)</em> để đồng bộ Google Sheets.
+                  </span>
+                </div>
+
+                <div className="no-print print:hidden rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-3 text-xs text-slate-800 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-emerald-950">
+                      🎯 Bộ chọn lượt tính KTTX riêng cho Lớp {printClass}
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => updateClassKttxRule(printClass, { startAt: new Date().toISOString(), endAt: '' })}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] shadow-sm transition"
+                        title={`Chỉ tính các lượt của Lớp ${printClass} nộp từ thời điểm bấm nút này trở đi`}
+                      >
+                        🏫 Tính tại lớp từ bây giờ
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const d = new Date();
+                          d.setHours(0, 0, 0, 0);
+                          updateClassKttxRule(printClass, { startAt: d.toISOString(), endAt: '' });
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-[11px] transition"
+                      >
+                        📅 Chỉ tính hôm nay
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateClassKttxRule(printClass, { startAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(), endAt: '' })}
+                        className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-[11px] transition"
+                      >
+                        ⏱️ 60 phút gần nhất
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!hasCustomClassRule}
+                        onClick={() => updateClassKttxRule(printClass, null)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-40 text-slate-700 border border-slate-300 font-bold text-[11px] transition"
+                      >
+                        ↩️ Về mặc định
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                      <span>Từ thời điểm:</span>
+                      <input
+                        type="datetime-local"
+                        aria-label={`Từ thời điểm lớp ${printClass}`}
+                        value={toLocalDateTimeInputValue(classRule.startAt)}
+                        onChange={e => updateClassKttxRule(printClass, { startAt: fromLocalDateTimeInputValue(e.target.value) })}
+                        className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-mono-code text-slate-900"
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                      <span>Đến thời điểm:</span>
+                      <input
+                        type="datetime-local"
+                        aria-label={`Đến thời điểm lớp ${printClass}`}
+                        value={toLocalDateTimeInputValue(classRule.endAt)}
+                        onChange={e => updateClassKttxRule(printClass, { endAt: fromLocalDateTimeInputValue(e.target.value) })}
+                        className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-mono-code text-slate-900"
+                      />
+                    </label>
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700">
+                      <span>Cách lấy lượt:</span>
+                      <select
+                        aria-label={`Cách lấy lượt lớp ${printClass}`}
+                        value={pickMode}
+                        onChange={e => updateClassKttxRule(printClass, { pickMode: e.target.value })}
+                        className="bg-white border border-slate-300 rounded-lg px-2 py-1 text-xs font-bold text-slate-900"
+                      >
+                        <option value="highest">Điểm cao nhất (Mặc định)</option>
+                        <option value="first">Các lượt hợp lệ đầu tiên</option>
+                        <option value="latest">Các lượt hợp lệ gần nhất</option>
+                      </select>
+                    </label>
+                  </div>
+                </div>
+
+                {hasCustomClassRule && (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-semibold text-amber-950">
+                    Đang áp dụng bộ lọc riêng cho Lớp {printClass}:
+                    {classRule.startAt ? ` Từ ${formatShortVnDateTime(classRule.startAt)}` : ''}
+                    {classRule.endAt ? ` đến ${formatShortVnDateTime(classRule.endAt)}` : (classRule.startAt ? ' trở đi' : '')}
+                    {` • Cách lấy: ${pickMode === 'first' ? 'Các lượt hợp lệ đầu tiên' : (pickMode === 'latest' ? 'Các lượt hợp lệ gần nhất' : 'Điểm cao nhất')}`}.
+                  </div>
+                )}
               </div>
             )}
 
@@ -794,9 +1026,19 @@ export default function PrintTab() {
                                     Đã bỏ: {sub.excludedCount} lượt
                                   </div>
                                 )}
+                                {sub.outsideWindowCount > 0 && (
+                                  <div className="text-[10px] font-normal text-slate-500">
+                                    Ngoài khung giờ: {sub.outsideWindowCount} lượt
+                                  </div>
+                                )}
                                 {sub.approvedOverrideCount > 0 && (
                                   <div className="text-[10px] font-semibold text-emerald-700">
                                     GV giữ lại: {sub.approvedOverrideCount} lượt
+                                  </div>
+                                )}
+                                {sub.isManualSelection && (
+                                  <div className="text-[10px] font-semibold text-indigo-700">
+                                    🎯 GV chọn tay ({sub.validCount} lượt)
                                   </div>
                                 )}
                               </div>
@@ -902,11 +1144,56 @@ export default function PrintTab() {
                             <div className="rounded-xl border border-slate-300 bg-white overflow-hidden shadow-sm">
                               <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-800">
                                 <span>Chi tiết {attemptsList.length} lượt làm của {studentName || sub.studentId} ({sub.studentId})</span>
-                                <span className="font-normal text-slate-600">Bấm &ldquo;Giữ lại&rdquo; để công nhận lượt bị loại (&lt;2p / &gt;2 VP), hoặc &ldquo;Bỏ lượt này&rdquo; để loại lượt sự cố khỏi KTTX</span>
+                                <div className="flex flex-wrap items-center gap-1.5 font-normal">
+                                  {activePeriod === 'final' && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const keys = attemptsList.slice(-sub.requiredAttempts).map(a => a.attemptKey).filter(Boolean);
+                                          setStudentSelectedAttempts(sub.gradeVal, sub.studentId, keys);
+                                        }}
+                                        className="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-[10px] transition"
+                                      >
+                                        🎯 Chọn {sub.requiredAttempts} lượt gần nhất
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const keys = attemptsList.slice(0, sub.requiredAttempts).map(a => a.attemptKey).filter(Boolean);
+                                          setStudentSelectedAttempts(sub.gradeVal, sub.studentId, keys);
+                                        }}
+                                        className="px-2 py-0.5 rounded bg-white hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold text-[10px] transition"
+                                      >
+                                        Chọn {sub.requiredAttempts} lượt đầu tiên
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const keys = attemptsList.slice().sort((a, b) => b.score - a.score).slice(0, sub.requiredAttempts).map(a => a.attemptKey).filter(Boolean);
+                                          setStudentSelectedAttempts(sub.gradeVal, sub.studentId, keys);
+                                        }}
+                                        className="px-2 py-0.5 rounded bg-white hover:bg-slate-200 text-slate-700 border border-slate-300 font-bold text-[10px] transition"
+                                      >
+                                        Chọn {sub.requiredAttempts} lượt cao nhất
+                                      </button>
+                                      {sub.isManualSelection && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setStudentSelectedAttempts(sub.gradeVal, sub.studentId, null)}
+                                          className="px-2 py-0.5 rounded bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-bold text-[10px] transition"
+                                        >
+                                          ↩️ Theo quy tắc lớp
+                                        </button>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
                               </div>
                               <table className="w-full text-left text-[11px]">
                                 <thead className="bg-slate-50 text-slate-600 uppercase border-b border-slate-200">
                                   <tr>
+                                    {activePeriod === 'final' && <th className="py-1.5 px-2 text-center w-10">Chọn</th>}
                                     <th className="py-1.5 px-2.5 text-center">Lần</th>
                                     <th className="py-1.5 px-2.5">Thời Điểm Nộp</th>
                                     <th className="py-1.5 px-2.5 text-center">Điểm</th>
@@ -919,20 +1206,45 @@ export default function PrintTab() {
                                 </thead>
                                 <tbody className="divide-y divide-slate-100">
                                   {attemptsList.map((att, aIdx) => {
-                                    const isZeroAlert = !att.isExcluded && att.score === 0;
-                                    const rowCls = att.isExcluded
-                                      ? 'bg-amber-50/70 text-slate-400'
+                                    const isDimmed = sub.isManualSelection ? !att.isManualSelected : (att.isExcluded || att.isOutsideWindow);
+                                    const isZeroAlert = !isDimmed && att.score === 0;
+                                    const rowCls = isDimmed
+                                      ? 'bg-slate-50 text-slate-400'
                                       : (isZeroAlert ? 'bg-rose-50/60 text-slate-800' : 'text-slate-800');
                                     const invalidReasons = [];
                                     if (att.isFast) invalidReasons.push('<2p');
                                     if (att.isViolated) invalidReasons.push('>2 VP');
+                                    const isChecked = sub.isManualSelection ? att.isManualSelected : att.isCountedInKttx;
                                     return (
                                       <tr key={att.attemptKey || aIdx} className={rowCls}>
+                                        {activePeriod === 'final' && (
+                                          <td className="py-1.5 px-2 text-center">
+                                            <input
+                                              type="checkbox"
+                                              disabled={!att.attemptKey}
+                                              checked={isChecked}
+                                              aria-label={`Chọn lượt ${aIdx + 1} của ${studentName || sub.studentId}`}
+                                              onChange={() => {
+                                                const baseKeys = sub.isManualSelection
+                                                  ? attemptsList.filter(a => a.isManualSelected).map(a => a.attemptKey)
+                                                  : attemptsList.filter(a => a.isCountedInKttx).map(a => a.attemptKey);
+                                                const nextSet = new Set(baseKeys.filter(Boolean));
+                                                if (nextSet.has(att.attemptKey)) {
+                                                  nextSet.delete(att.attemptKey);
+                                                } else {
+                                                  nextSet.add(att.attemptKey);
+                                                }
+                                                setStudentSelectedAttempts(sub.gradeVal, sub.studentId, Array.from(nextSet));
+                                              }}
+                                              className="w-4 h-4 accent-indigo-600 cursor-pointer"
+                                            />
+                                          </td>
+                                        )}
                                         <td className="py-1.5 px-2.5 text-center font-mono-code font-bold">#{aIdx + 1}</td>
                                         <td className="py-1.5 px-2.5 font-mono-code">
                                           {att.submittedAt ? new Date(att.submittedAt).toLocaleString('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—'}
                                         </td>
-                                        <td className={`py-1.5 px-2.5 text-center font-black ${att.isExcluded ? 'line-through text-slate-400' : (att.score === 0 ? 'text-rose-700' : 'text-blue-900')}`}>
+                                        <td className={`py-1.5 px-2.5 text-center font-black ${att.isExcluded ? 'line-through text-slate-400' : (att.score === 0 && !isDimmed ? 'text-rose-700' : (isDimmed ? 'text-slate-400' : 'text-blue-900'))}`}>
                                           {att.score}
                                         </td>
                                         <td className="py-1.5 px-2.5 text-center font-mono-code">
@@ -941,9 +1253,23 @@ export default function PrintTab() {
                                         <td className="py-1.5 px-2.5 text-center font-mono-code">{att.durationFormatted}</td>
                                         <td className="py-1.5 px-2.5 text-center font-mono-code">{att.violations}</td>
                                         <td className="py-1.5 px-2.5 text-center">
-                                          {att.isExcluded ? (
+                                          {sub.isManualSelection ? (
+                                            att.isManualSelected ? (
+                                              <span className="inline-block px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-900 font-bold border border-indigo-300">
+                                                🎯 GV đã chọn
+                                              </span>
+                                            ) : (
+                                              <span className="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 font-semibold border border-slate-200">
+                                                Không chọn
+                                              </span>
+                                            )
+                                          ) : att.isExcluded ? (
                                             <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold border border-amber-300">
                                               🚫 Admin đã bỏ
+                                            </span>
+                                          ) : att.isOutsideWindow ? (
+                                            <span className="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold border border-slate-300">
+                                              🕒 Ngoài khung giờ
                                             </span>
                                           ) : att.isApprovedOverride && att.isAutoRejected ? (
                                             <span
@@ -954,7 +1280,7 @@ export default function PrintTab() {
                                             </span>
                                           ) : att.isValidCk1 ? (
                                             <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-bold border border-emerald-200">
-                                              ✓ Hợp lệ
+                                              ✓ Hợp lệ{att.isCountedInKttx ? ' ★' : ''}
                                             </span>
                                           ) : (
                                             <span className="inline-block px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-bold border border-rose-200">

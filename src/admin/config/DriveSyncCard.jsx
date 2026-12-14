@@ -483,7 +483,37 @@ function isPracticeRowApproved(r, approvedMap) {
   return matchesPracticeIdMap(r, approvedMap);
 }
 
-function appendPracticeRowsDedup(ss, list, incomingDeductions, incomingExcludedIds, incomingApprovedIds) {
+function resolveJsonObjectProperty(propKey, incomingObj) {
+  var cleanObj = {};
+  if (incomingObj && typeof incomingObj === "object" && !Array.isArray(incomingObj)) {
+    cleanObj = incomingObj;
+    try {
+      if (typeof PropertiesService !== "undefined" && PropertiesService && typeof PropertiesService.getScriptProperties === "function") {
+        PropertiesService.getScriptProperties().setProperty(propKey, JSON.stringify(cleanObj));
+      }
+    } catch (e) { /* bỏ qua nếu không ghi được PropertiesService */ }
+    return cleanObj;
+  }
+  try {
+    if (typeof PropertiesService !== "undefined" && PropertiesService && typeof PropertiesService.getScriptProperties === "function") {
+      var storedJson = PropertiesService.getScriptProperties().getProperty(propKey);
+      if (storedJson) {
+        var parsed = JSON.parse(storedJson);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return parsed;
+      }
+    }
+  } catch (e2) { /* bỏ qua nếu không đọc được PropertiesService */ }
+  return cleanObj;
+}
+
+function parseIsoMs(val) {
+  var text = normalizeIsoText(val);
+  if (!text) return NaN;
+  var ms = Date.parse(text);
+  return isNaN(ms) ? NaN : ms;
+}
+
+function appendPracticeRowsDedup(ss, list, incomingDeductions, incomingExcludedIds, incomingApprovedIds, incomingClassRules, incomingStudentSelected) {
   var sheet = getOrCreateTab(ss, "On_Tap_De_Cuong", ON_TAP_HEADERS);
   var existingIds = {};
   var lastRow = sheet.getLastRow();
@@ -510,15 +540,17 @@ function appendPracticeRowsDedup(ss, list, incomingDeductions, incomingExcludedI
   if (toAppend.length > 0) {
     sheet.getRange(sheet.getLastRow() + 1, 1, toAppend.length, ON_TAP_HEADERS.length).setValues(toAppend);
   }
-  rebuildPracticeSummary(ss, incomingDeductions, incomingExcludedIds, incomingApprovedIds);
+  rebuildPracticeSummary(ss, incomingDeductions, incomingExcludedIds, incomingApprovedIds, incomingClassRules, incomingStudentSelected);
   return toAppend.length;
 }
 
-function rebuildPracticeSummary(ss, incomingDeductions, incomingExcludedIds, incomingApprovedIds) {
+function rebuildPracticeSummary(ss, incomingDeductions, incomingExcludedIds, incomingApprovedIds, incomingClassRules, incomingStudentSelected) {
   var sheet = getOrCreateTab(ss, "On_Tap_De_Cuong", ON_TAP_HEADERS);
   var summarySheet = getOrCreateTab(ss, "Tong_Hop_On_Tap", TONG_HOP_ON_TAP_HEADERS);
   var excludedMap = resolveExcludedPracticeIds(incomingExcludedIds);
   var approvedMap = resolveApprovedPracticeIds(incomingApprovedIds);
+  var classRulesMap = resolveJsonObjectProperty("AHS_KTTX_CLASS_RULES", incomingClassRules);
+  var studentSelectedMap = resolveJsonObjectProperty("AHS_KTTX_STUDENT_SELECTED", incomingStudentSelected);
   var lastRow = sheet.getLastRow();
   if (lastRow <= 1) return;
 
@@ -598,14 +630,16 @@ function rebuildPracticeSummary(ss, incomingDeductions, incomingExcludedIds, inc
   if (outRows.length > 0) {
     summarySheet.getRange(2, 1, outRows.length, TONG_HOP_ON_TAP_HEADERS.length).setValues(outRows);
   }
-  rebuildKttxConversionSheet(ss, incomingDeductions, excludedMap, approvedMap);
+  rebuildKttxConversionSheet(ss, incomingDeductions, excludedMap, approvedMap, classRulesMap, studentSelectedMap);
 }
 
-function rebuildKttxConversionSheet(ss, incomingDeductions, incomingExcludedIds, incomingApprovedIds) {
+function rebuildKttxConversionSheet(ss, incomingDeductions, incomingExcludedIds, incomingApprovedIds, incomingClassRules, incomingStudentSelected) {
   var sheet = getOrCreateTab(ss, "On_Tap_De_Cuong", ON_TAP_HEADERS);
   var kttxSheet = getOrCreateTab(ss, "Quy_Doi_KTTX", QUY_DOI_KTTX_HEADERS);
   var excludedMap = resolveExcludedPracticeIds(incomingExcludedIds);
   var approvedMap = resolveApprovedPracticeIds(incomingApprovedIds);
+  var classRulesMap = resolveJsonObjectProperty("AHS_KTTX_CLASS_RULES", incomingClassRules);
+  var studentSelectedMap = resolveJsonObjectProperty("AHS_KTTX_STUDENT_SELECTED", incomingStudentSelected);
 
   // Bảo toàn cột Điểm Trừ Trên Lớp (cột F) giáo viên đã nhập sẵn (kể cả khi HS chưa nộp lượt nào)
   var deductionMap = {};
@@ -665,7 +699,6 @@ function rebuildKttxConversionSheet(ss, incomingDeductions, incomingExcludedIds,
   var studentKeys = [];
   for (var i = 0; i < values.length; i++) {
     var r = values[i];
-    if (isPracticeRowExcluded(r, excludedMap)) continue;
     var studentId = String(r[1] || "").trim();
     if (!studentId) continue;
     if (resolvePracticePeriod(r) === "midterm") continue;
@@ -679,22 +712,28 @@ function rebuildKttxConversionSheet(ss, incomingDeductions, incomingExcludedIds,
         fullName: String(r[2] || ""),
         grade: r[3] || "",
         studentClass: String(r[4] || ""),
-        totalSubmitted: 0,
-        validScores: []
+        attempts: []
       };
     }
     var st = studentMap[aggKey];
     if (r[2]) st.fullName = String(r[2]);
     if (r[4]) st.studentClass = String(r[4]);
-    st.totalSubmitted += 1;
 
+    var subId = String(r[10] || "").trim();
+    var fallbackKey = String(r[3] || "").trim() + "|" + String(r[4] || "").trim() + "|" + studentId + "|" + normalizeIsoText(r[0]);
+    var submittedAtIso = normalizeIsoText(r[0]);
     var durSec = Math.round(Number(r[12]) || 0);
     var violations = Number(r[8]) || 0;
     var score10 = Number(r[14] !== "" && r[14] !== undefined ? r[14] : r[6]) || 0;
-    var isForceApproved = isPracticeRowApproved(r, approvedMap);
-    if (isForceApproved || (durSec >= MIN_VALID_PRACTICE_SECONDS && violations <= MAX_VALID_PRACTICE_VIOLATIONS)) {
-      st.validScores.push(score10);
-    }
+    st.attempts.push({
+      subId: subId,
+      fallbackKey: fallbackKey,
+      submittedAt: submittedAtIso,
+      subMs: parseIsoMs(r[0]),
+      score: score10,
+      isExcluded: isPracticeRowExcluded(r, excludedMap),
+      isAutoValid: isPracticeRowApproved(r, approvedMap) || (durSec >= MIN_VALID_PRACTICE_SECONDS && violations <= MAX_VALID_PRACTICE_VIOLATIONS)
+    });
   }
 
   for (var pIdx = 0; pIdx < preDeductionList.length; pIdx++) {
@@ -706,8 +745,7 @@ function rebuildKttxConversionSheet(ss, incomingDeductions, incomingExcludedIds,
         fullName: pd.fullName,
         grade: pd.grade,
         studentClass: pd.studentClass,
-        totalSubmitted: 0,
-        validScores: []
+        attempts: []
       };
     }
   }
@@ -723,13 +761,75 @@ function rebuildKttxConversionSheet(ss, incomingDeductions, incomingExcludedIds,
       deductions = adminById[item.studentId];
     }
     var requiredAttempts = 4 + deductions;
-    var sortedDesc = item.validScores.slice().sort(function (a, b) { return b - a; });
-    var topN = sortedDesc.slice(0, requiredAttempts);
+
+    var sortedAttempts = (item.attempts || []).slice().sort(function (a, b) {
+      if (a.submittedAt < b.submittedAt) return -1;
+      if (a.submittedAt > b.submittedAt) return 1;
+      return 0;
+    });
+
+    var gKeyA = String(item.grade || "").trim() + "|" + item.studentId;
+    var gKeyB = item.studentId + "|" + String(item.grade || "").trim();
+    var manualSel = Array.isArray(studentSelectedMap[gKeyA])
+      ? studentSelectedMap[gKeyA]
+      : (Array.isArray(studentSelectedMap[gKeyB]) ? studentSelectedMap[gKeyB] : null);
+
+    var clsRule = item.studentClass && classRulesMap[item.studentClass] && typeof classRulesMap[item.studentClass] === "object"
+      ? classRulesMap[item.studentClass]
+      : {};
+    var ruleStartMs = clsRule.startAt ? parseIsoMs(clsRule.startAt) : NaN;
+    var ruleEndMs = clsRule.endAt ? parseIsoMs(clsRule.endAt) : NaN;
+    var hasWindow = !isNaN(ruleStartMs) || !isNaN(ruleEndMs);
+    var pickMode = (clsRule.pickMode === "first" || clsRule.pickMode === "latest") ? clsRule.pickMode : "highest";
+
+    var validCandidates = [];
+    var totalSubmitted = 0;
+    var chosen = [];
+    if (manualSel !== null) {
+      var manualMap = {};
+      for (var mIdx = 0; mIdx < manualSel.length; mIdx++) {
+        var mk = String(manualSel[mIdx] || "").trim();
+        if (mk) manualMap[mk] = true;
+      }
+      for (var aIdx = 0; aIdx < sortedAttempts.length; aIdx++) {
+        var attM = sortedAttempts[aIdx];
+        if ((attM.subId && manualMap[attM.subId]) || (attM.fallbackKey && manualMap[attM.fallbackKey])) {
+          validCandidates.push(attM);
+        }
+      }
+      totalSubmitted = validCandidates.length;
+      chosen = validCandidates.slice(0, Math.max(requiredAttempts, validCandidates.length));
+    } else {
+      for (var aIdx2 = 0; aIdx2 < sortedAttempts.length; aIdx2++) {
+        var att = sortedAttempts[aIdx2];
+        if (att.isExcluded) continue;
+        if (hasWindow) {
+          if (isNaN(att.subMs)) continue;
+          if (!isNaN(ruleStartMs) && att.subMs < ruleStartMs) continue;
+          if (!isNaN(ruleEndMs) && att.subMs > ruleEndMs) continue;
+        }
+        totalSubmitted += 1;
+        if (att.isAutoValid) validCandidates.push(att);
+      }
+      if (pickMode === "first") {
+        chosen = validCandidates.slice(0, requiredAttempts);
+      } else if (pickMode === "latest") {
+        chosen = validCandidates.slice(Math.max(0, validCandidates.length - requiredAttempts));
+      } else {
+        chosen = validCandidates.slice().sort(function (a, b) { return b.score - a.score; }).slice(0, requiredAttempts);
+      }
+    }
+
+    var topN = [];
     var sum = 0;
-    for (var sIdx = 0; sIdx < topN.length; sIdx++) sum += topN[sIdx];
-    var avgKttx = requiredAttempts > 0 ? Math.round((sum / requiredAttempts) * 10) / 10 : 0;
+    for (var sIdx = 0; sIdx < chosen.length; sIdx++) {
+      topN.push(chosen[sIdx].score);
+      sum += chosen[sIdx].score;
+    }
+    var denominator = manualSel !== null ? Math.max(requiredAttempts, chosen.length) : requiredAttempts;
+    var avgKttx = denominator > 0 ? Math.round((sum / denominator) * 10) / 10 : 0;
     var colLabel = Number(item.grade) === 10 ? "KTTX 3" : "KTTX 2";
-    var validCount = item.validScores.length;
+    var validCount = validCandidates.length;
     var statusText = validCount >= requiredAttempts
       ? ("Đủ lượt (" + validCount + "/" + requiredAttempts + ")")
       : ("Thiếu " + (requiredAttempts - validCount) + " lượt (" + validCount + "/" + requiredAttempts + ")");
@@ -743,7 +843,7 @@ function rebuildKttxConversionSheet(ss, incomingDeductions, incomingExcludedIds,
       deductions,
       requiredAttempts,
       validCount,
-      item.totalSubmitted,
+      totalSubmitted,
       topN.join(", "),
       avgKttx,
       statusText
@@ -789,7 +889,7 @@ function doPost(e) {
 
     // 2. Ôn tập đề cương -> Append-only vào On_Tap_De_Cuong & cập nhật Tong_Hop_On_Tap
     if (data.action === "sync_practice" && data.submission) {
-      var appended = appendPracticeRowsDedup(ss, [data.submission], data.kttxDeductions, data.excludedPracticeAttemptIds, data.approvedPracticeAttemptIds);
+      var appended = appendPracticeRowsDedup(ss, [data.submission], data.kttxDeductions, data.excludedPracticeAttemptIds, data.approvedPracticeAttemptIds, data.kttxClassRules, data.kttxStudentSelectedAttempts);
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
         sheet: "On_Tap_De_Cuong",
@@ -800,7 +900,7 @@ function doPost(e) {
     // 2b. Đẩy hàng chờ ôn tập theo lô (giảm số lượt gọi webhook khi nhiều học sinh nộp)
     if (data.action === "sync_practice_batch") {
       var batchList = Array.isArray(data.submissions) ? data.submissions : [];
-      var batchAppended = appendPracticeRowsDedup(ss, batchList, data.kttxDeductions, data.excludedPracticeAttemptIds, data.approvedPracticeAttemptIds);
+      var batchAppended = appendPracticeRowsDedup(ss, batchList, data.kttxDeductions, data.excludedPracticeAttemptIds, data.approvedPracticeAttemptIds, data.kttxClassRules, data.kttxStudentSelectedAttempts);
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
         sheet: "On_Tap_De_Cuong",
@@ -811,7 +911,7 @@ function doPost(e) {
 
     // 2c. Tính lại bảng Tong_Hop_On_Tap & Quy_Doi_KTTX trực tiếp từ Admin
     if (data.action === "rebuild_kttx") {
-      rebuildPracticeSummary(ss, data.kttxDeductions, data.excludedPracticeAttemptIds, data.approvedPracticeAttemptIds);
+      rebuildPracticeSummary(ss, data.kttxDeductions, data.excludedPracticeAttemptIds, data.approvedPracticeAttemptIds, data.kttxClassRules, data.kttxStudentSelectedAttempts);
       return ContentService.createTextOutput(JSON.stringify({
         success: true,
         sheet: "Quy_Doi_KTTX",
@@ -823,7 +923,7 @@ function doPost(e) {
     if ((data.action === "sync_exam" || data.action === "sync_row") && data.submission) {
       var s = data.submission;
       if (s.mode === "practice") {
-        var addedP = appendPracticeRowsDedup(ss, [s], data.kttxDeductions, data.excludedPracticeAttemptIds, data.approvedPracticeAttemptIds);
+        var addedP = appendPracticeRowsDedup(ss, [s], data.kttxDeductions, data.excludedPracticeAttemptIds, data.approvedPracticeAttemptIds, data.kttxClassRules, data.kttxStudentSelectedAttempts);
         return ContentService.createTextOutput(JSON.stringify({
           success: true,
           sheet: "On_Tap_De_Cuong",
@@ -950,9 +1050,9 @@ function doPost(e) {
       }
 
       if (practiceList.length > 0) {
-        appendPracticeRowsDedup(ss, practiceList, data.kttxDeductions, data.excludedPracticeAttemptIds, data.approvedPracticeAttemptIds);
+        appendPracticeRowsDedup(ss, practiceList, data.kttxDeductions, data.excludedPracticeAttemptIds, data.approvedPracticeAttemptIds, data.kttxClassRules, data.kttxStudentSelectedAttempts);
       } else {
-        rebuildPracticeSummary(ss, data.kttxDeductions, data.excludedPracticeAttemptIds, data.approvedPracticeAttemptIds);
+        rebuildPracticeSummary(ss, data.kttxDeductions, data.excludedPracticeAttemptIds, data.approvedPracticeAttemptIds, data.kttxClassRules, data.kttxStudentSelectedAttempts);
       }
 
       if (examList.length > 0) {
