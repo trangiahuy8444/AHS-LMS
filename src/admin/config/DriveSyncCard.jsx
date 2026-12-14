@@ -194,7 +194,7 @@ export default function DriveSyncCard() {
                 <button
                   type="button"
                   onClick={() => {
-                    const code = document.getElementById('apps-script-code-block')?.innerText;
+                    const code = document.getElementById('apps-script-code-block')?.textContent;
                     if (code && navigator.clipboard) {
                       navigator.clipboard.writeText(code);
                       alert('Đã sao chép mã nguồn Google Apps Script (7 Sheet) vào clipboard!');
@@ -206,7 +206,7 @@ export default function DriveSyncCard() {
                   <span>Sao Chép Mã Apps Script (7 Sheet)</span>
                 </button>
               </div>
-              <div id="apps-script-code-block" className="bg-white p-4 rounded-xl border border-slate-300 font-mono-code text-[11px] text-slate-800 overflow-x-auto select-all max-h-96">
+              <pre id="apps-script-code-block" className="bg-white p-4 rounded-xl border border-slate-300 font-mono-code text-[11px] text-slate-800 overflow-x-auto whitespace-pre select-all max-h-96">
                 {`/**
  * ASIAN SCHOOL LMS - GOOGLE APPS SCRIPT WEBHOOK ĐA TAB (7 SHEETS CHUẨN)
  * =========================================================================
@@ -1146,7 +1146,7 @@ function doPost(e) {
     }
   }
 }`}
-              </div>
+              </pre>
             </div>
           </div>
         )}
