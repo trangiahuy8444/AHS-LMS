@@ -1039,3 +1039,73 @@ test('kttxClassRules & kttxStudentSelectedAttempts được gửi trong rebuildK
   const afterManual = sheets.get('Quy_Doi_KTTX').getRange(2, 1, 2, 12).getValues().find(r => r[0] === '821001');
   assert.strictEqual(afterManual[10], 7.5);
 });
+
+test('AntiCheat tự nhận diện iPad/tablet để tắt polling kích thước DevTools nhưng vẫn bắt chuyển tab, còn máy tính vẫn bật đủ', () => {
+  const src = fs.readFileSync(path.join(__dirname, '../src/core/anti-cheat.js'), 'utf8');
+
+  function runAntiCheatEnv({ userAgent, platform = '', maxTouchPoints = 0 }) {
+    let intervals = 0;
+    const docHandlers = {};
+    const winObj = {
+      addEventListener() {},
+      removeEventListener() {},
+      setInterval: () => { intervals += 1; return intervals; },
+      clearInterval() {}
+    };
+    const docObj = {
+      hidden: true,
+      addEventListener: (e, f) => { docHandlers[e] = f; },
+      removeEventListener() {}
+    };
+    let nowMs = 2000;
+    const ctx = {
+      window: winObj,
+      document: docObj,
+      navigator: { userAgent, platform, maxTouchPoints },
+      performance: { now: () => nowMs },
+      clearInterval() {},
+      console,
+      Date
+    };
+    ctx.globalThis = ctx;
+    vm.runInNewContext(src, ctx);
+    const ac = winObj.AsianSchoolAntiCheat;
+    let vioCount = 0;
+    ac.start({ onViolation: () => { vioCount += 1; } });
+    nowMs = 5000;
+    docHandlers.visibilitychange({});
+    const intervalCount = intervals;
+    ac.stop();
+    return { ac, intervalCount, vioCount };
+  }
+
+  // 1. iPadOS 13+ Safari (UA giả Mac nhưng maxTouchPoints = 5)
+  const ipadRes = runAntiCheatEnv({
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
+    platform: 'MacIntel',
+    maxTouchPoints: 5
+  });
+  assert.strictEqual(ipadRes.ac.isTouchMobileOrTabletDevice(), true);
+  assert.strictEqual(ipadRes.intervalCount, 0, 'iPad không được bật timer đo kích thước DevTools (tránh khóa oan khi mở bàn phím ảo)');
+  assert.strictEqual(ipadRes.vioCount, 1, 'iPad vẫn phải bắt vi phạm khi chuyển tab/app');
+
+  // 2. Máy tính bảng Android
+  const androidRes = runAntiCheatEnv({
+    userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+    platform: 'Linux armv8l',
+    maxTouchPoints: 10
+  });
+  assert.strictEqual(androidRes.ac.isTouchMobileOrTabletDevice(), true);
+  assert.strictEqual(androidRes.intervalCount, 0, 'Tablet Android không được bật timer DevTools');
+  assert.strictEqual(androidRes.vioCount, 1, 'Tablet Android vẫn bắt chuyển tab');
+
+  // 3. Máy tính để bàn / MacBook thật (maxTouchPoints = 0)
+  const macRes = runAntiCheatEnv({
+    userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+    platform: 'MacIntel',
+    maxTouchPoints: 0
+  });
+  assert.strictEqual(macRes.ac.isTouchMobileOrTabletDevice(), false);
+  assert.strictEqual(macRes.intervalCount, 2, 'Máy tính để bàn vẫn bật đủ 2 timer kiểm tra DevTools');
+  assert.strictEqual(macRes.vioCount, 1);
+});

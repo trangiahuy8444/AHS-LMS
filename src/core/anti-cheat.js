@@ -38,6 +38,31 @@
       return false;
     }
 
+    isTouchMobileOrTabletDevice() {
+      if (typeof navigator === 'undefined') return false;
+      const ua = String(navigator.userAgent || '');
+      if (/iPad|iPhone|iPod|Android|Mobile|Tablet|Silk|Kindle|PlayBook/i.test(ua)) {
+        return true;
+      }
+      // iPadOS 13+ Safari gửi UA giống Mac nhưng có maxTouchPoints > 1 (Mac thật = 0)
+      const platform = String(navigator.platform || '');
+      const touchPoints = Number(navigator.maxTouchPoints || 0);
+      if ((/Macintosh/i.test(ua) || platform === 'MacIntel') && touchPoints > 1) {
+        return true;
+      }
+      try {
+        if (
+          typeof window !== 'undefined'
+          && typeof window.matchMedia === 'function'
+          && touchPoints > 0
+          && window.matchMedia('(pointer: coarse)').matches
+        ) {
+          return true;
+        }
+      } catch (_) { /* ignore */ }
+      return false;
+    }
+
     start({ onViolation, onDevtoolsDetected, allowCopyPaste = false, disableDevtoolsPolling = false } = {}) {
       if (this.enabled) return;
       this.enabled = true;
@@ -64,7 +89,7 @@
       document.addEventListener('fullscreenchange', this.handleFullscreenChange);
       document.addEventListener('webkitfullscreenchange', this.handleFullscreenChange);
 
-      if (!disableDevtoolsPolling && !this.isTestEnvironment() && typeof window.setInterval === 'function') {
+      if (!disableDevtoolsPolling && !this.isTestEnvironment() && !this.isTouchMobileOrTabletDevice() && typeof window.setInterval === 'function') {
         this.devtoolsSizeTimer = window.setInterval(() => {
           if (!this.enabled || this.isSubmitting || this.isLocked) return;
           if (typeof document !== 'undefined' && document.hidden) return;
