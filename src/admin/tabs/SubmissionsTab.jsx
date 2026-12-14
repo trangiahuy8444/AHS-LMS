@@ -42,35 +42,53 @@ export default function SubmissionsTab() {
     handleAdminConfirmScore,
     handleAdminConfirmBatchScores,
     handleExportStudentHtml,
-    handleToggleExcludePracticeAttempt
+    handleToggleExcludePracticeAttempt,
+    handleToggleApprovePracticeAttempt
   } = useAdmin();
 
   const excludedPracticeAttemptIds = useMemo(
     () => (config && config.excludedPracticeAttemptIds && typeof config.excludedPracticeAttemptIds === 'object' ? config.excludedPracticeAttemptIds : {}),
     [config]
   );
+  const approvedPracticeAttemptIds = useMemo(
+    () => (config && config.approvedPracticeAttemptIds && typeof config.approvedPracticeAttemptIds === 'object' ? config.approvedPracticeAttemptIds : {}),
+    [config]
+  );
+
+  const updateLocalOverride = (attemptKey, activeField, oppositeField, curActive, curOpposite) => {
+    const cleanKey = String(attemptKey || '').trim();
+    if (!cleanKey) return;
+    const nextActive = { ...curActive };
+    const nextOpposite = { ...curOpposite };
+    if (nextActive[cleanKey]) {
+      delete nextActive[cleanKey];
+    } else {
+      nextActive[cleanKey] = true;
+      delete nextOpposite[cleanKey];
+    }
+    const patch = { [activeField]: nextActive, [oppositeField]: nextOpposite };
+    try {
+      const updated = window.AsianSchoolStorage?.saveConfig?.(patch);
+      if (setConfig) setConfig(updated || { ...config, ...patch });
+    } catch {
+      if (setConfig) setConfig({ ...config, ...patch });
+    }
+  };
 
   const toggleExcludeAttempt = (attemptKey, meta = {}) => {
     if (typeof handleToggleExcludePracticeAttempt === 'function') {
       handleToggleExcludePracticeAttempt(attemptKey, meta);
       return;
     }
-    const cleanKey = String(attemptKey || '').trim();
-    if (!cleanKey) return;
-    const nextMap = { ...excludedPracticeAttemptIds };
-    if (nextMap[cleanKey]) {
-      delete nextMap[cleanKey];
-    } else {
-      nextMap[cleanKey] = true;
+    updateLocalOverride(attemptKey, 'excludedPracticeAttemptIds', 'approvedPracticeAttemptIds', excludedPracticeAttemptIds, approvedPracticeAttemptIds);
+  };
+
+  const toggleApproveAttempt = (attemptKey, meta = {}) => {
+    if (typeof handleToggleApprovePracticeAttempt === 'function') {
+      handleToggleApprovePracticeAttempt(attemptKey, meta);
+      return;
     }
-    try {
-      const updated = window.AsianSchoolStorage?.saveConfig?.({ excludedPracticeAttemptIds: nextMap });
-      if (setConfig) {
-        setConfig(updated || { ...config, excludedPracticeAttemptIds: nextMap });
-      }
-    } catch {
-      if (setConfig) setConfig({ ...config, excludedPracticeAttemptIds: nextMap });
-    }
+    updateLocalOverride(attemptKey, 'approvedPracticeAttemptIds', 'excludedPracticeAttemptIds', approvedPracticeAttemptIds, excludedPracticeAttemptIds);
   };
 
   const handleOpenPracticeReview = async (sub) => {
@@ -362,6 +380,10 @@ export default function SubmissionsTab() {
                   const confirmedTime = formatConfirmedTime(sub.scoreConfirmedAt);
                   const practiceKey = sub.mode === 'practice' ? getPracticeAttemptKey(sub) : '';
                   const isExcludedPractice = Boolean(practiceKey && excludedPracticeAttemptIds[practiceKey]);
+                  const isApprovedPractice = !isExcludedPractice && Boolean(practiceKey && approvedPracticeAttemptIds[practiceKey]);
+                  const hasPracticeDuration = sub.durationSeconds !== undefined && sub.durationSeconds !== null && sub.durationSeconds !== '' && Number.isFinite(Number(sub.durationSeconds));
+                  const practiceDurationSec = hasPracticeDuration ? Number(sub.durationSeconds) : null;
+                  const isPracticeAutoRejected = sub.mode === 'practice' && ((hasPracticeDuration && practiceDurationSec < 120) || (Number(sub.violations || 0) || 0) > 2);
                   const studentDisplayName = getCanonicalName(sub);
                   return (
                     <tr key={`${sub.mode}:${sub.id || idx}`} className={`transition ${isExcludedPractice ? 'bg-amber-50/60 hover:bg-amber-50' : 'hover:bg-slate-50'}`}>
@@ -426,6 +448,10 @@ export default function SubmissionsTab() {
                             <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold border border-amber-300">
                               🚫 Admin đã bỏ
                             </span>
+                          ) : isApprovedPractice && isPracticeAutoRejected ? (
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-[10px] font-bold border border-emerald-300">
+                              ✅ GV đã giữ lại
+                            </span>
                           ) : (
                             <span className="text-blue-800">Đã lưu ôn tập</span>
                           )
@@ -486,6 +512,22 @@ export default function SubmissionsTab() {
                             <span>📄</span>
                             <span>Xuất HTML</span>
                           </button>
+                          {sub.mode === 'practice' && practiceKey && !isExcludedPractice && isPracticeAutoRejected && (
+                            <button
+                              type="button"
+                              onClick={() => toggleApproveAttempt(practiceKey, { studentName: studentDisplayName, score: finalScore })}
+                              aria-label={isApprovedPractice ? `Hủy giữ lại lượt ôn tập của ${studentDisplayName || sub.studentId}` : `Giữ lại lượt ôn tập của ${studentDisplayName || sub.studentId}`}
+                              title={isApprovedPractice ? 'Hủy giữ lại (trở về kiểm tra tự động)' : 'Giữ lại lượt làm bị loại (<2p / >2 VP) để tính vào KTTX'}
+                              className={`px-2.5 py-1.5 rounded-xl text-xs font-bold border transition flex items-center space-x-1 ${
+                                isApprovedPractice
+                                  ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
+                                  : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'
+                              }`}
+                            >
+                              <span>{isApprovedPractice ? '↩️' : '✅'}</span>
+                              <span>{isApprovedPractice ? 'Hủy giữ' : 'Giữ lại'}</span>
+                            </button>
+                          )}
                           {sub.mode === 'practice' && practiceKey && (
                             <button
                               type="button"

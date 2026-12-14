@@ -22,6 +22,7 @@ export default function PrintTab() {
     handleExportStudentHtml,
     handleRebuildKttxSheets,
     handleToggleExcludePracticeAttempt,
+    handleToggleApprovePracticeAttempt,
     isSyncingDrive = false,
     config = {},
     setConfig
@@ -37,28 +38,45 @@ export default function PrintTab() {
     () => (config && config.excludedPracticeAttemptIds && typeof config.excludedPracticeAttemptIds === 'object' ? config.excludedPracticeAttemptIds : {}),
     [config]
   );
+  const approvedPracticeAttemptIds = useMemo(
+    () => (config && config.approvedPracticeAttemptIds && typeof config.approvedPracticeAttemptIds === 'object' ? config.approvedPracticeAttemptIds : {}),
+    [config]
+  );
+
+  const updateLocalOverride = (attemptKey, activeField, oppositeField, curActive, curOpposite) => {
+    const cleanKey = String(attemptKey || '').trim();
+    if (!cleanKey) return;
+    const nextActive = { ...curActive };
+    const nextOpposite = { ...curOpposite };
+    if (nextActive[cleanKey]) {
+      delete nextActive[cleanKey];
+    } else {
+      nextActive[cleanKey] = true;
+      delete nextOpposite[cleanKey];
+    }
+    const patch = { [activeField]: nextActive, [oppositeField]: nextOpposite };
+    try {
+      const updated = window.AsianSchoolStorage?.saveConfig?.(patch);
+      if (setConfig) setConfig(updated || { ...config, ...patch });
+    } catch {
+      if (setConfig) setConfig({ ...config, ...patch });
+    }
+  };
 
   const toggleExcludeAttempt = (attemptKey, meta = {}) => {
     if (typeof handleToggleExcludePracticeAttempt === 'function') {
       handleToggleExcludePracticeAttempt(attemptKey, meta);
       return;
     }
-    const cleanKey = String(attemptKey || '').trim();
-    if (!cleanKey) return;
-    const nextMap = { ...excludedPracticeAttemptIds };
-    if (nextMap[cleanKey]) {
-      delete nextMap[cleanKey];
-    } else {
-      nextMap[cleanKey] = true;
+    updateLocalOverride(attemptKey, 'excludedPracticeAttemptIds', 'approvedPracticeAttemptIds', excludedPracticeAttemptIds, approvedPracticeAttemptIds);
+  };
+
+  const toggleApproveAttempt = (attemptKey, meta = {}) => {
+    if (typeof handleToggleApprovePracticeAttempt === 'function') {
+      handleToggleApprovePracticeAttempt(attemptKey, meta);
+      return;
     }
-    try {
-      const updated = window.AsianSchoolStorage?.saveConfig?.({ excludedPracticeAttemptIds: nextMap });
-      if (setConfig) {
-        setConfig(updated || { ...config, excludedPracticeAttemptIds: nextMap });
-      }
-    } catch {
-      if (setConfig) setConfig({ ...config, excludedPracticeAttemptIds: nextMap });
-    }
+    updateLocalOverride(attemptKey, 'approvedPracticeAttemptIds', 'excludedPracticeAttemptIds', approvedPracticeAttemptIds, excludedPracticeAttemptIds);
   };
 
   const handleUpdateDeduction = (gradeVal, studentId, rawVal) => {
@@ -125,9 +143,11 @@ export default function PrintTab() {
       const violations = Number(sub.violations || 0) || 0;
       const attemptKey = getPracticeAttemptKey(sub);
       const isExcluded = Boolean(attemptKey && excludedPracticeAttemptIds[attemptKey]);
+      const isApprovedOverride = !isExcluded && Boolean(attemptKey && approvedPracticeAttemptIds[attemptKey]);
       const isFast = hasDuration && durationSec < 120;
       const isViolated = violations > 2;
-      const isValidCk1 = !isExcluded && !isFast && !isViolated;
+      const isAutoRejected = isFast || isViolated;
+      const isValidCk1 = !isExcluded && (isApprovedOverride || !isAutoRejected);
 
       const attemptItem = {
         attemptKey,
@@ -140,8 +160,10 @@ export default function PrintTab() {
         violations,
         submittedAt: sub.submittedAt || '',
         isExcluded,
+        isApprovedOverride,
         isFast,
         isViolated,
+        isAutoRejected,
         isValidCk1,
         raw: sub
       };
@@ -159,6 +181,7 @@ export default function PrintTab() {
           invalidFastCount: 0,
           invalidViolationCount: 0,
           excludedCount: 0,
+          approvedOverrideCount: 0,
           recordCount: 0,
           maxReportedAttempts: 0,
           latestSubmittedAt: '',
@@ -178,8 +201,9 @@ export default function PrintTab() {
       } else {
         entry.scores.push(pts);
         if (isValidCk1) entry.validScores.push(pts);
-        if (isFast) entry.invalidFastCount += 1;
-        if (isViolated) entry.invalidViolationCount += 1;
+        if (!isApprovedOverride && isFast) entry.invalidFastCount += 1;
+        if (!isApprovedOverride && isViolated) entry.invalidViolationCount += 1;
+        if (isApprovedOverride && isAutoRejected) entry.approvedOverrideCount += 1;
         entry.recordCount += 1;
         entry.maxReportedAttempts = Math.max(entry.maxReportedAttempts, reportedAttempts);
         if (sub.submittedAt && (!entry.latestSubmittedAt || String(sub.submittedAt) > String(entry.latestSubmittedAt))) {
@@ -231,6 +255,7 @@ export default function PrintTab() {
           invalidFastCount: entry.invalidFastCount,
           invalidViolationCount: entry.invalidViolationCount,
           excludedCount: entry.excludedCount,
+          approvedOverrideCount: entry.approvedOverrideCount,
           recordCount: entry.recordCount,
           maxReportedAttempts: entry.maxReportedAttempts,
           allIds: entry.allIds,
@@ -251,7 +276,7 @@ export default function PrintTab() {
         if (posA !== posB) return posA - posB;
         return (a.studentId || '').localeCompare(b.studentId || '', undefined, { numeric: true });
       });
-  }, [practiceSubs, practiceAttempts, printClass, activePeriod, classRoster, kttxDeductions, excludedPracticeAttemptIds]);
+  }, [practiceSubs, practiceAttempts, printClass, activePeriod, classRoster, kttxDeductions, excludedPracticeAttemptIds, approvedPracticeAttemptIds]);
 
   const formatConfirmedTime = (val) => {
     if (!val) return '';
@@ -332,6 +357,7 @@ export default function PrintTab() {
       'Loai (<2p)',
       'Loai (>2 VP)',
       'Admin Bo Luot',
+      'GV Giu Lai',
       'Diem Cao Nhat',
       'Diem TB Quy Doi KTTX',
       'Trang Thai'
@@ -356,6 +382,7 @@ export default function PrintTab() {
         sub.invalidFastCount || 0,
         sub.invalidViolationCount || 0,
         sub.excludedCount || 0,
+        sub.approvedOverrideCount || 0,
         pts,
         sub.kttxScore,
         statusText
@@ -686,7 +713,7 @@ export default function PrintTab() {
             {activePeriod === 'final' && (
               <div className="no-print print:hidden rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-2.5 text-xs text-indigo-950 flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  <strong>Quy định số lượt KTTX &amp; lọc lượt sự cố:</strong> Mặc định mỗi HS tính TB <strong>4 lượt hợp lệ</strong> (≥ 2 phút, ≤ 2 vi phạm). Sửa ô <strong>Lượt Y/C</strong> hoặc <strong>Trừ</strong> để tăng số lượt yêu cầu; bấm <strong>📋 Chọn lượt</strong> ở từng HS để bỏ lượt 0 điểm do tắt máy/sự cố (có thể khôi phục bất kỳ lúc nào), rồi bấm <em>Tính Lại Quy_Doi_KTTX (Sheets)</em> để đồng bộ Google Sheets.
+                  <strong>Quy định số lượt KTTX &amp; duyệt lượt làm:</strong> Mặc định mỗi HS tính TB <strong>4 lượt hợp lệ</strong> (≥ 2 phút, ≤ 2 vi phạm). Sửa ô <strong>Lượt Y/C</strong> hoặc <strong>Trừ</strong> để tăng số lượt yêu cầu; bấm <strong>📋 Chọn lượt</strong> ở từng HS để <strong>🚫 Bỏ lượt</strong> sự cố 0 điểm hoặc bấm <strong>✅ Giữ lại</strong> nếu muốn công nhận lượt bị loại tự động (&lt;2p / &gt;2 VP), rồi bấm <em>Tính Lại Quy_Doi_KTTX (Sheets)</em> để đồng bộ Google Sheets.
                 </span>
               </div>
             )}
@@ -765,6 +792,11 @@ export default function PrintTab() {
                                 {sub.excludedCount > 0 && (
                                   <div className="text-[10px] font-semibold text-amber-700">
                                     Đã bỏ: {sub.excludedCount} lượt
+                                  </div>
+                                )}
+                                {sub.approvedOverrideCount > 0 && (
+                                  <div className="text-[10px] font-semibold text-emerald-700">
+                                    GV giữ lại: {sub.approvedOverrideCount} lượt
                                   </div>
                                 )}
                               </div>
@@ -870,7 +902,7 @@ export default function PrintTab() {
                             <div className="rounded-xl border border-slate-300 bg-white overflow-hidden shadow-sm">
                               <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-800">
                                 <span>Chi tiết {attemptsList.length} lượt làm của {studentName || sub.studentId} ({sub.studentId})</span>
-                                <span className="font-normal text-slate-600">Bấm &ldquo;Bỏ lượt này&rdquo; để loại lượt bị sự cố/tắt máy khỏi quy đổi KTTX (không xóa dữ liệu gốc)</span>
+                                <span className="font-normal text-slate-600">Bấm &ldquo;Giữ lại&rdquo; để công nhận lượt bị loại (&lt;2p / &gt;2 VP), hoặc &ldquo;Bỏ lượt này&rdquo; để loại lượt sự cố khỏi KTTX</span>
                               </div>
                               <table className="w-full text-left text-[11px]">
                                 <thead className="bg-slate-50 text-slate-600 uppercase border-b border-slate-200">
@@ -913,6 +945,13 @@ export default function PrintTab() {
                                             <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-bold border border-amber-300">
                                               🚫 Admin đã bỏ
                                             </span>
+                                          ) : att.isApprovedOverride && att.isAutoRejected ? (
+                                            <span
+                                              title={`Lượt gốc bị loại (${invalidReasons.join(', ')}), giáo viên đã duyệt giữ lại`}
+                                              className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-bold border border-emerald-300"
+                                            >
+                                              ✅ GV đã giữ lại
+                                            </span>
                                           ) : att.isValidCk1 ? (
                                             <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-bold border border-emerald-200">
                                               ✓ Hợp lệ
@@ -924,19 +963,36 @@ export default function PrintTab() {
                                           )}
                                         </td>
                                         <td className="py-1.5 px-2.5 text-center">
-                                          <button
-                                            type="button"
-                                            disabled={!att.attemptKey}
-                                            onClick={() => toggleExcludeAttempt(att.attemptKey, { studentName, score: att.score })}
-                                            aria-label={att.isExcluded ? `Khôi phục lượt ${aIdx + 1} của ${studentName || sub.studentId}` : `Bỏ lượt ${aIdx + 1} của ${studentName || sub.studentId}`}
-                                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition ${
-                                              att.isExcluded
-                                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'
-                                                : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
-                                            }`}
-                                          >
-                                            {att.isExcluded ? '↩️ Khôi phục' : '🚫 Bỏ lượt này'}
-                                          </button>
+                                          <div className="inline-flex items-center justify-center gap-1 flex-wrap">
+                                            {!att.isExcluded && att.isAutoRejected && (
+                                              <button
+                                                type="button"
+                                                disabled={!att.attemptKey}
+                                                onClick={() => toggleApproveAttempt(att.attemptKey, { studentName, score: att.score })}
+                                                aria-label={att.isApprovedOverride ? `Hủy giữ lại lượt ${aIdx + 1} của ${studentName || sub.studentId}` : `Giữ lại lượt ${aIdx + 1} của ${studentName || sub.studentId}`}
+                                                className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition ${
+                                                  att.isApprovedOverride
+                                                    ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-300'
+                                                    : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'
+                                                }`}
+                                              >
+                                                {att.isApprovedOverride ? '↩️ Hủy giữ lại' : '✅ Giữ lại'}
+                                              </button>
+                                            )}
+                                            <button
+                                              type="button"
+                                              disabled={!att.attemptKey}
+                                              onClick={() => toggleExcludeAttempt(att.attemptKey, { studentName, score: att.score })}
+                                              aria-label={att.isExcluded ? `Khôi phục lượt ${aIdx + 1} của ${studentName || sub.studentId}` : `Bỏ lượt ${aIdx + 1} của ${studentName || sub.studentId}`}
+                                              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition ${
+                                                att.isExcluded
+                                                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700'
+                                                  : 'bg-amber-50 hover:bg-amber-100 text-amber-900 border-amber-300'
+                                              }`}
+                                            >
+                                              {att.isExcluded ? '↩️ Khôi phục' : '🚫 Bỏ lượt này'}
+                                            </button>
+                                          </div>
                                         </td>
                                       </tr>
                                     );

@@ -100,7 +100,8 @@
       '10/16': 'practice_only'
     },
     kttxDeductions: {},
-    excludedPracticeAttemptIds: {}
+    excludedPracticeAttemptIds: {},
+    approvedPracticeAttemptIds: {}
   };
 
   function isRecoveredAssessmentRecord(sub) {
@@ -2082,7 +2083,8 @@
           answers: subDoc.answers || null,
           ...(isPractice ? {
             kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
-            excludedPracticeAttemptIds: cfg.excludedPracticeAttemptIds && typeof cfg.excludedPracticeAttemptIds === 'object' ? cfg.excludedPracticeAttemptIds : {}
+            excludedPracticeAttemptIds: cfg.excludedPracticeAttemptIds && typeof cfg.excludedPracticeAttemptIds === 'object' ? cfg.excludedPracticeAttemptIds : {},
+            approvedPracticeAttemptIds: cfg.approvedPracticeAttemptIds && typeof cfg.approvedPracticeAttemptIds === 'object' ? cfg.approvedPracticeAttemptIds : {}
           } : {}),
           syncedAt: new Date().toISOString()
         };
@@ -2108,6 +2110,7 @@
           submissions: list.map(r => this.formatPracticeRowForSheets({ ...r, mode: 'practice' }, cfg)),
           kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
           excludedPracticeAttemptIds: cfg.excludedPracticeAttemptIds && typeof cfg.excludedPracticeAttemptIds === 'object' ? cfg.excludedPracticeAttemptIds : {},
+          approvedPracticeAttemptIds: cfg.approvedPracticeAttemptIds && typeof cfg.approvedPracticeAttemptIds === 'object' ? cfg.approvedPracticeAttemptIds : {},
           syncedAt: new Date().toISOString()
         };
         const res = await this.postToWebhook(url, payload);
@@ -2133,6 +2136,7 @@
           token: (cfg.googleDriveWebhookToken || '').trim(),
           kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
           excludedPracticeAttemptIds: cfg.excludedPracticeAttemptIds && typeof cfg.excludedPracticeAttemptIds === 'object' ? cfg.excludedPracticeAttemptIds : {},
+          approvedPracticeAttemptIds: cfg.approvedPracticeAttemptIds && typeof cfg.approvedPracticeAttemptIds === 'object' ? cfg.approvedPracticeAttemptIds : {},
           timestamp: new Date().toISOString()
         };
         const res = await this.postToWebhook(url, payload);
@@ -2588,6 +2592,7 @@
           practiceSubmissions: practiceSubs,
           kttxDeductions: cfg.kttxDeductions && typeof cfg.kttxDeductions === 'object' ? cfg.kttxDeductions : {},
           excludedPracticeAttemptIds: cfg.excludedPracticeAttemptIds && typeof cfg.excludedPracticeAttemptIds === 'object' ? cfg.excludedPracticeAttemptIds : {},
+          approvedPracticeAttemptIds: cfg.approvedPracticeAttemptIds && typeof cfg.approvedPracticeAttemptIds === 'object' ? cfg.approvedPracticeAttemptIds : {},
           jsonContent: JSON.stringify(all, null, 2),
           csvContent: this.exportSubmissionsCSV(),
           timestamp: new Date().toISOString()

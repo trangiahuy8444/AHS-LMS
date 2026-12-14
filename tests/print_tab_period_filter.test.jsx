@@ -322,4 +322,57 @@ describe('Phân tách dữ liệu Giữa HK1 và Cuối HK1 trong PrintTab', () 
     fireEvent.click(screen.getByRole('button', { name: /Khôi phục lượt 4 của Học Sinh Cuối HK1/i }));
     expect(screen.getByText('5/4 (5 lượt)')).toBeTruthy();
   });
+
+  it('Admin có thể bấm Giữ lại để công nhận lượt bị loại (>2 VP hoặc <2p) vào KTTX và Hủy giữ lại ngay trong PrintTab', () => {
+    const attemptsWithHighViol = [
+      {
+        id: 'prac_ck1_3',
+        mode: 'practice',
+        grade: 8,
+        studentClass: '8/19',
+        studentId: '819002',
+        fullName: 'Học Sinh Cuối HK1',
+        score: 7,
+        finalScore: 7,
+        durationSeconds: 180,
+        violations: 0,
+        submittedAt: '2026-12-06T05:00:00.000Z'
+      },
+      {
+        id: 'prac_ck1_viol200',
+        mode: 'practice',
+        grade: 8,
+        studentClass: '8/19',
+        studentId: '819002',
+        fullName: 'Học Sinh Cuối HK1',
+        score: 9.64,
+        finalScore: 9.64,
+        correctCount: 27,
+        totalQuestions: 28,
+        durationSeconds: 444,
+        violations: 200,
+        submittedAt: '2026-12-06T05:30:00.000Z'
+      }
+    ];
+
+    render(<PrintTabHarness initialType="practice" initialPeriod="final" extraAttempts={attemptsWithHighViol} />);
+    expect(screen.getByText('3/4 (4 lượt)')).toBeTruthy();
+    expect(screen.getByText('Loại: 1 >2 VP')).toBeTruthy();
+    expect(screen.getByText('Thiếu 1 lượt (3/4)')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Chọn lượt làm Học Sinh Cuối HK1/i }));
+    expect(screen.getByText('Loại (>2 VP)')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Giữ lại lượt 4 của Học Sinh Cuối HK1/i }));
+    expect(screen.getByText('✅ GV đã giữ lại')).toBeTruthy();
+    expect(screen.getByText('GV giữ lại: 1 lượt')).toBeTruthy();
+    expect(screen.getByText('4/4 (4 lượt)')).toBeTruthy();
+    expect(screen.getByText('✓ Đủ KTTX 2 (4/4)')).toBeTruthy();
+    expect(screen.getByText('8.4')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Hủy giữ lại lượt 4 của Học Sinh Cuối HK1/i }));
+    expect(screen.getByText('3/4 (4 lượt)')).toBeTruthy();
+    expect(screen.getByText('Thiếu 1 lượt (3/4)')).toBeTruthy();
+    expect(screen.queryByText('GV giữ lại: 1 lượt')).toBeNull();
+  });
 });

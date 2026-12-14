@@ -500,36 +500,66 @@ export function useAdminController() {
     window.AsianSchoolAuth.signOut().finally(() => window.location.reload());
   };
 
-  const handleToggleExcludePracticeAttempt = (attemptKey, meta = {}) => {
+  const updatePracticeAttemptOverride = (attemptKey, activeField, oppositeField, meta, copy) => {
     const cleanKey = String(attemptKey || '').trim();
     if (!cleanKey) return;
     const latestCfg = (typeof window !== 'undefined' && window.AsianSchoolStorage?.getConfig?.()) || config || {};
-    const currentMap = latestCfg.excludedPracticeAttemptIds && typeof latestCfg.excludedPracticeAttemptIds === 'object'
-      ? latestCfg.excludedPracticeAttemptIds
-      : {};
-    const nextMap = { ...currentMap };
-    const willExclude = !nextMap[cleanKey];
-    if (willExclude) {
-      nextMap[cleanKey] = true;
+    const curActive = latestCfg[activeField] && typeof latestCfg[activeField] === 'object' ? latestCfg[activeField] : {};
+    const curOpposite = latestCfg[oppositeField] && typeof latestCfg[oppositeField] === 'object' ? latestCfg[oppositeField] : {};
+    const nextActive = { ...curActive };
+    const nextOpposite = { ...curOpposite };
+    const willEnable = !nextActive[cleanKey];
+    if (willEnable) {
+      nextActive[cleanKey] = true;
+      delete nextOpposite[cleanKey];
     } else {
-      delete nextMap[cleanKey];
+      delete nextActive[cleanKey];
     }
+    const patch = { [activeField]: nextActive, [oppositeField]: nextOpposite };
     try {
-      const updated = window.AsianSchoolStorage?.saveConfig?.({ excludedPracticeAttemptIds: nextMap });
-      setConfig(updated || { ...latestCfg, excludedPracticeAttemptIds: nextMap });
+      const updated = window.AsianSchoolStorage?.saveConfig?.(patch);
+      setConfig(updated || { ...latestCfg, ...patch });
     } catch {
-      setConfig({ ...latestCfg, excludedPracticeAttemptIds: nextMap });
+      setConfig({ ...latestCfg, ...patch });
     }
     const labelName = meta.studentName ? ` của ${meta.studentName}` : '';
     const labelScore = meta.score !== undefined && meta.score !== null ? ` (${meta.score}đ)` : '';
     showToast(
-      willExclude
-        ? `Đã bỏ lượt làm${labelName}${labelScore}. Nhấn "Tính Lại Quy_Doi_KTTX (Sheets)" nếu cần đồng bộ sang Google Sheets.`
-        : `Đã khôi phục lượt làm${labelName}${labelScore} vào bảng quy đổi KTTX.`,
-      willExclude ? 'info' : 'success',
-      willExclude ? 'Đã Bỏ Lượt Làm' : 'Đã Khôi Phục Lượt Làm'
+      willEnable ? copy.onEnable(labelName, labelScore) : copy.onDisable(labelName, labelScore),
+      willEnable ? copy.enableType : copy.disableType,
+      willEnable ? copy.enableTitle : copy.disableTitle
     );
   };
+
+  const handleToggleExcludePracticeAttempt = (attemptKey, meta = {}) => updatePracticeAttemptOverride(
+    attemptKey,
+    'excludedPracticeAttemptIds',
+    'approvedPracticeAttemptIds',
+    meta,
+    {
+      onEnable: (n, s) => `Đã bỏ lượt làm${n}${s}. Nhấn "Tính Lại Quy_Doi_KTTX (Sheets)" nếu cần đồng bộ sang Google Sheets.`,
+      onDisable: (n, s) => `Đã khôi phục lượt làm${n}${s} vào bảng quy đổi KTTX.`,
+      enableType: 'info',
+      disableType: 'success',
+      enableTitle: 'Đã Bỏ Lượt Làm',
+      disableTitle: 'Đã Khôi Phục Lượt Làm'
+    }
+  );
+
+  const handleToggleApprovePracticeAttempt = (attemptKey, meta = {}) => updatePracticeAttemptOverride(
+    attemptKey,
+    'approvedPracticeAttemptIds',
+    'excludedPracticeAttemptIds',
+    meta,
+    {
+      onEnable: (n, s) => `Đã giữ lại lượt làm${n}${s} tính vào KTTX. Nhấn "Tính Lại Quy_Doi_KTTX (Sheets)" nếu cần đồng bộ sang Google Sheets.`,
+      onDisable: (n, s) => `Đã hủy giữ lại lượt làm${n}${s} (trở về kiểm tra hợp lệ mặc định).`,
+      enableType: 'success',
+      disableType: 'info',
+      enableTitle: 'Đã Giữ Lại Lượt Làm',
+      disableTitle: 'Đã Hủy Giữ Lại Lượt Làm'
+    }
+  );
 
   // Filtered submissions
   const filteredSubmissions = useMemo(() => {
@@ -751,6 +781,7 @@ export function useAdminController() {
     handleRetryPracticeSync,
     handleRebuildKttxSheets,
     handleToggleExcludePracticeAttempt,
+    handleToggleApprovePracticeAttempt,
     handlePurgeExamData,
     filteredSubmissions,
     currentAnswerData,
