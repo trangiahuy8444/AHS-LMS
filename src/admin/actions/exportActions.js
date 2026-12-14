@@ -1,4 +1,5 @@
 import { exportStudentSubmissionHtml } from '../../shared/exportSubmissionHtml.js';
+import { hydratePracticeAttemptFromCloud } from '../practiceSubmissions.js';
 
 // Xuất CSV, sao lưu và hợp nhất dữ liệu
 // s: state của Cổng Quản Trị (xem hooks/useAdminController.js)
@@ -11,7 +12,10 @@ export function createExportActions(s) {
   const handleExportStudentHtml = async (sub, options = {}) => {
     if (!sub) return;
     try {
-      const res = await exportStudentSubmissionHtml(sub, options);
+      const hydrated = (sub.mode === 'practice' && !sub.practiceSet && sub.id)
+        ? await hydratePracticeAttemptFromCloud(sub)
+        : sub;
+      const res = await exportStudentSubmissionHtml(hydrated, options);
       if (res && showToast) {
         showToast(
           `Đã xuất file HTML bài làm của học sinh ${res.canonicalName} (${res.fileName})`,

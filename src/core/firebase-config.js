@@ -429,9 +429,14 @@
     migrateDriveSecret();
 
     // Hàng chờ điểm ôn tập: trang quản trị đẩy lên Google Sheets rồi xóa
-    // Dùng snapshot.docChanges() để khi có 1 HS nộp bài mới không phải xử lý lại toàn bộ hàng trăm bản ghi.
+    // Dùng snapshot.docChanges() và lược bỏ practiceSet nặng khỏi listener để tránh tràn RAM / crash tab Chrome.
     let practiceInitialLoaded = false;
     const practiceDocMap = new Map();
+    const toLightPracticeDoc = (doc) => {
+      const raw = doc.data() || {};
+      const { practiceSet, ...rest } = raw;
+      return practiceSet ? { ...rest, id: doc.id, _hasCloudPracticeSet: true } : { ...rest, id: doc.id };
+    };
     db.collection('practice_results').onSnapshot(
       (snapshot) => {
         if (!storage || !snapshot) return;
@@ -440,8 +445,7 @@
           practiceInitialLoaded = true;
           practiceDocMap.clear();
           snapshot.forEach((doc) => {
-            const data = { ...doc.data(), id: doc.id };
-            practiceDocMap.set(doc.id, data);
+            practiceDocMap.set(doc.id, toLightPracticeDoc(doc));
           });
           storage.processPracticeQueue(Array.from(practiceDocMap.values()), deleteFn, {
             activeIds: new Set(practiceDocMap.keys()),
@@ -457,7 +461,7 @@
           if (change.type === 'removed') {
             if (practiceDocMap.delete(doc.id)) changed = true;
           } else {
-            const data = { ...doc.data(), id: doc.id };
+            const data = toLightPracticeDoc(doc);
             practiceDocMap.set(doc.id, data);
             deltaRows.push(data);
             changed = true;

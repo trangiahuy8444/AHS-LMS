@@ -654,6 +654,9 @@
       const added = [];
       const addedById = new Map();
       let changed = false;
+      const cloneDoc = docs.length > 50
+        ? (item) => ({ ...item })
+        : (item) => JSON.parse(JSON.stringify(item));
 
       for (const doc of docs) {
         if (!doc || !doc.id) continue;
@@ -665,13 +668,13 @@
               const sameAttempt = ['grade', 'studentClass', 'studentId', 'submittedAt'].every(k => String(old[k]) === String(doc[k]))
                 && JSON.stringify(old.answers) === JSON.stringify(doc.answers);
               if (sameAttempt) {
-                rows[idx] = JSON.parse(JSON.stringify({ ...old, practiceSet: doc.practiceSet, ...(old.startedAtMs ? {} : doc.startedAtMs ? { startedAtMs: doc.startedAtMs } : {}) }));
+                rows[idx] = cloneDoc({ ...old, practiceSet: doc.practiceSet, ...(old.startedAtMs ? {} : doc.startedAtMs ? { startedAtMs: doc.startedAtMs } : {}) });
                 changed = true;
               }
             }
             continue;
           }
-          rows[idx] = JSON.parse(JSON.stringify(doc));
+          rows[idx] = cloneDoc(doc);
           changed = true;
           continue;
         }
@@ -683,18 +686,18 @@
               const sameAttempt = ['grade', 'studentClass', 'studentId', 'submittedAt'].every(k => String(old[k]) === String(doc[k]))
                 && JSON.stringify(old.answers) === JSON.stringify(doc.answers);
               if (sameAttempt) {
-                added[existingAddedIdx] = JSON.parse(JSON.stringify({ ...old, practiceSet: doc.practiceSet, ...(old.startedAtMs ? {} : doc.startedAtMs ? { startedAtMs: doc.startedAtMs } : {}) }));
+                added[existingAddedIdx] = cloneDoc({ ...old, practiceSet: doc.practiceSet, ...(old.startedAtMs ? {} : doc.startedAtMs ? { startedAtMs: doc.startedAtMs } : {}) });
                 changed = true;
               }
             }
             continue;
           }
-          added[existingAddedIdx] = JSON.parse(JSON.stringify(doc));
+          added[existingAddedIdx] = cloneDoc(doc);
           changed = true;
           continue;
         }
         addedById.set(doc.id, added.length);
-        added.push(JSON.parse(JSON.stringify(doc)));
+        added.push(cloneDoc(doc));
         changed = true;
       }
 
@@ -761,22 +764,27 @@
       }
     }
 
-    savePracticeSubmission(subDoc) {
-      if (!subDoc) return null;
-      this.savePracticeAttempt(subDoc);
-      const list = this.getPracticeSubmissions();
+    _stripHeavyPracticeSummaryFields(doc) {
+      if (!doc || typeof doc !== 'object') return doc;
+      if (!('practiceSet' in doc)) return doc;
+      const { practiceSet, ...rest } = doc;
+      return practiceSet ? { ...rest, _hasCloudPracticeSet: true } : rest;
+    }
+
+    _mergePracticeRecordIntoList(list, byKey, subDoc) {
+      if (!subDoc) return false;
       const sId = String(subDoc.studentId || '').trim();
       const sClass = subDoc.studentClass;
       const sGrade = Number(subDoc.grade);
+      const mapKey = `${sId}|${sClass}|${sGrade}`;
+      const existingIdx = byKey.has(mapKey)
+        ? byKey.get(mapKey)
+        : list.findIndex(s =>
+            String(s.studentId || '').trim() === sId &&
+            s.studentClass === sClass &&
+            Number(s.grade) === sGrade
+          );
 
-      // Cập nhật duy nhất (unique) theo Mã LMS trong từng lớp học
-      const idx = list.findIndex(s =>
-        String(s.studentId || '').trim() === sId &&
-        s.studentClass === sClass &&
-        Number(s.grade) === sGrade
-      );
-
-      // Tính điểm trắc nghiệm chuẩn xác
       const rawMcq = subDoc.mcqPoints !== undefined && subDoc.mcqPoints !== null ? Number(subDoc.mcqPoints) : 0;
       const rawScore = subDoc.finalScore !== undefined ? Number(subDoc.finalScore) : Number(subDoc.score || 0);
       let calculatedMcq = (subDoc.mcqPoints !== undefined && subDoc.mcqPoints !== null) ? rawMcq : rawScore;
@@ -785,13 +793,12 @@
         calculatedMcq = Math.round((Number(subDoc.correctCount) / tot) * 10 * 10) / 10;
       }
 
-      if (idx >= 0) {
-        const existing = list[idx];
+      if (existingIdx >= 0) {
+        const existing = list[existingIdx];
         const newScore = Math.max(rawScore, calculatedMcq);
         const oldScore = existing.finalScore !== undefined ? Number(existing.finalScore) : Number(existing.score || 0);
         const isBetter = newScore >= oldScore;
 
-        // Kiểm tra xem có phải cùng 1 bài nộp hay không (tránh cộng dồn vô tận khi snapshot Firestore re-entrant)
         const isSame = (existing.id && subDoc.id && existing.id === subDoc.id) ||
                        (existing._queueId && subDoc.id && existing._queueId === subDoc.id) ||
                        (existing.submittedAt && subDoc.submittedAt && existing.submittedAt === subDoc.submittedAt) ||
@@ -806,7 +813,7 @@
           totalAttempts = Math.min(20, (Number(existing.attemptNumber) || 1) + 1);
         }
 
-        const merged = {
+        const merged = this._stripHeavyPracticeSummaryFields({
           ...existing,
           ...(isBetter ? subDoc : {}),
           id: existing.id || subDoc.id,
@@ -822,11 +829,12 @@
           correctCount: isBetter ? subDoc.correctCount : existing.correctCount,
           totalQuestions: isBetter ? subDoc.totalQuestions : existing.totalQuestions,
           fullName: subDoc.fullName || existing.fullName
-        };
-        list[idx] = merged;
+        });
+        list[existingIdx] = merged;
+        byKey.set(mapKey, existingIdx);
       } else {
         const safeAttempt = Math.min(20, Math.max(1, Number(subDoc.attemptNumber) || 1));
-        const newRecord = {
+        const newRecord = this._stripHeavyPracticeSummaryFields({
           ...subDoc,
           _queueId: subDoc.id,
           attemptNumber: safeAttempt,
@@ -834,9 +842,43 @@
           mcqPoints: calculatedMcq,
           score: Math.max(rawScore, calculatedMcq),
           finalScore: Math.max(rawScore, calculatedMcq)
-        };
+        });
         list.unshift(newRecord);
+        byKey.clear();
+        list.forEach((s, i) => {
+          byKey.set(`${String(s.studentId || '').trim()}|${s.studentClass}|${Number(s.grade)}`, i);
+        });
       }
+      return true;
+    }
+
+    mergePracticeSubmissionsBatch(docs) {
+      if (!Array.isArray(docs) || docs.length === 0) return [];
+      const list = this.getPracticeSubmissions();
+      const byKey = new Map();
+      list.forEach((s, i) => {
+        if (s) byKey.set(`${String(s.studentId || '').trim()}|${s.studentClass}|${Number(s.grade)}`, i);
+      });
+      let changed = false;
+      for (const doc of docs) {
+        if (this._mergePracticeRecordIntoList(list, byKey, doc)) changed = true;
+      }
+      if (!changed) return list;
+      const trimmed = list.slice(0, 500);
+      this.safeSetLocal(PRACTICE_SUBMISSIONS_KEY, JSON.stringify(trimmed));
+      this.notify(this.practiceSubmissionListeners, trimmed);
+      return trimmed;
+    }
+
+    savePracticeSubmission(subDoc) {
+      if (!subDoc) return null;
+      this.savePracticeAttempt(subDoc);
+      const list = this.getPracticeSubmissions();
+      const byKey = new Map();
+      list.forEach((s, i) => {
+        if (s) byKey.set(`${String(s.studentId || '').trim()}|${s.studentClass}|${Number(s.grade)}`, i);
+      });
+      this._mergePracticeRecordIntoList(list, byKey, subDoc);
 
       // Giới hạn lưu tối đa 500 bài ôn tập gần nhất để tối ưu bộ nhớ
       const trimmed = list.slice(0, 500);
@@ -2309,10 +2351,40 @@
         }
       };
 
+      const hasCustomSavePracticeSub = Object.prototype.hasOwnProperty.call(this, 'savePracticeSubmission');
+      if (!hasCustomSavePracticeSub) {
+        const rowsToMerge = [];
+        const pendingLedgerItems = [];
+        for (const row of list) {
+          if (this._practiceQueueRemoved.has(row.id)) continue;
+          const processed = ledger.get(row.id) || { merged: false, webhook: false, at: Date.now() };
+          if (!processed.merged) {
+            if (!known.has(row.id)) {
+              rowsToMerge.push({ ...row, isPracticeOnly: true, isGraded: true, penaltyPoints: 0 });
+              known.add(row.id);
+              if (row.submittedAt) known.add(row.submittedAt);
+            }
+            pendingLedgerItems.push({ id: row.id, processed });
+          }
+        }
+        if (rowsToMerge.length > 0) {
+          this.mergePracticeSubmissionsBatch(rowsToMerge);
+        }
+        if (pendingLedgerItems.length > 0) {
+          const nowMs = Date.now();
+          for (const item of pendingLedgerItems) {
+            item.processed.merged = true;
+            item.processed.at = nowMs;
+            ledger.set(item.id, item.processed);
+          }
+          ledgerDirty = true;
+        }
+      }
+
       for (const row of list) {
         if (this._practiceQueueRemoved.has(row.id)) continue;
         const processed = ledger.get(row.id) || { merged: false, webhook: false, at: Date.now() };
-        if (!processed.merged) {
+        if (hasCustomSavePracticeSub && !processed.merged) {
           if (!known.has(row.id)) {
             this.savePracticeSubmission({ ...row, isPracticeOnly: true, isGraded: true, penaltyPoints: 0 });
             known.add(row.id);

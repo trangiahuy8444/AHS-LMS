@@ -35,15 +35,52 @@ function samePracticeAttempt(summary, attempt) {
   return !summary.answers || (!!attempt.answers && sameJsonValue(summary.answers, attempt.answers));
 }
 
+function attemptBucketKey(row) {
+  if (!row || row.mode !== 'practice') return '';
+  const g = [8, 9, 10].includes(Number(row.grade)) ? Number(row.grade) : '';
+  return `${g}|${String(row.studentClass || '')}|${String(row.studentId || '')}|${String(row.submittedAt || '')}`;
+}
+
+export async function hydratePracticeAttemptFromCloud(sub) {
+  if (!sub || sub.mode !== 'practice' || sub.practiceSet || !sub.id) return sub;
+  if (typeof window === 'undefined' || !window.firebaseDb || typeof window.firebaseDb.collection !== 'function') {
+    return sub;
+  }
+  try {
+    const snap = await window.firebaseDb.collection('practice_results').doc(sub.id).get();
+    if (snap && snap.exists && typeof snap.data === 'function') {
+      return { ...sub, ...snap.data(), id: sub.id };
+    }
+  } catch {
+    /* giữ bản nhẹ trên máy nếu chưa đọc được từ Firestore */
+  }
+  return sub;
+}
+
 // Lịch sử ôn tập là từng lượt; chỉ bỏ bản tổng hợp cũ khi khớp chắc chắn một lượt đã có.
 export function submissionRows(submissions = [], practiceSubmissions = [], practiceAttempts = []) {
   const rows = new Map();
+  const attemptsByBucket = new Map();
   const key = row => `${row.mode || 'exam'}:${row.id || row._queueId || JSON.stringify([row.grade, row.studentClass, row.studentId, row.submittedAt])}`;
   for (const row of practiceAttempts) {
-    if (row && !rows.has(key(row))) rows.set(key(row), row);
+    if (!row) continue;
+    const rowKey = key(row);
+    if (!rows.has(rowKey)) rows.set(rowKey, row);
+    const bKey = attemptBucketKey(row);
+    if (bKey) {
+      let bucket = attemptsByBucket.get(bKey);
+      if (!bucket) {
+        bucket = [];
+        attemptsByBucket.set(bKey, bucket);
+      }
+      bucket.push(row);
+    }
   }
   for (const row of [...submissions, ...practiceSubmissions]) {
-    if (!row || practiceAttempts.some(attempt => attempt && samePracticeAttempt(row, attempt))) continue;
+    if (!row) continue;
+    const bKey = attemptBucketKey(row);
+    const bucket = bKey ? attemptsByBucket.get(bKey) : null;
+    if (bucket && bucket.some(attempt => samePracticeAttempt(row, attempt))) continue;
     const rowKey = key(row);
     if (!rows.has(rowKey)) rows.set(rowKey, row);
   }

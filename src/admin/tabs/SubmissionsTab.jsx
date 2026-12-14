@@ -7,10 +7,11 @@ import ExamMatrixResultsExport from '../components/ExamMatrixResultsExport.jsx';
 import ClassGradingStatusBar from '../components/ClassGradingStatusBar.jsx';
 import '../../core/exam-timing.js';
 import { generateSubmissionReviewHtml } from '../../shared/exportSubmissionHtml.js';
-import { getPracticeAttemptKey } from '../practiceSubmissions.js';
+import { getPracticeAttemptKey, hydratePracticeAttemptFromCloud } from '../practiceSubmissions.js';
 
 export default function SubmissionsTab() {
   const [practiceReview, setPracticeReview] = useState(null);
+  const [visibleRowsLimit, setVisibleRowsLimit] = useState(100);
   const practiceReviewHtml = useMemo(() => practiceReview ? generateSubmissionReviewHtml(practiceReview) : '', [practiceReview]);
   const {
     config,
@@ -71,6 +72,24 @@ export default function SubmissionsTab() {
       if (setConfig) setConfig({ ...config, excludedPracticeAttemptIds: nextMap });
     }
   };
+
+  const handleOpenPracticeReview = async (sub) => {
+    if (!sub || sub.practiceSet || !sub.id || typeof window === 'undefined' || !window.firebaseDb?.collection) {
+      setPracticeReview(sub);
+      return;
+    }
+    const hydrated = await hydratePracticeAttemptFromCloud(sub);
+    setPracticeReview(hydrated);
+  };
+
+  useEffect(() => {
+    setVisibleRowsLimit(100);
+  }, [filterGrade, filterClass, filterMode, filterGraded, searchQuery]);
+
+  const visibleSubmissions = useMemo(
+    () => (Array.isArray(filteredSubmissions) ? filteredSubmissions.slice(0, visibleRowsLimit) : []),
+    [filteredSubmissions, visibleRowsLimit]
+  );
 
   const savedRows = [...(submissions || []), ...(practiceSubs || [])];
   const progressClasses = filterClass !== 'all' ? [filterClass] : [...new Set([
@@ -331,7 +350,7 @@ export default function SubmissionsTab() {
                   </td>
                 </tr>
               ) : (
-                filteredSubmissions.map((sub, idx) => {
+                visibleSubmissions.map((sub, idx) => {
                   const recovered = isRecoveredAssessment(sub);
                   const teacherApproved = !recovered || (sub.isGraded === true && Boolean(sub.teacherApprovedAt));
                   const autoScore = recovered ? sub.recoveryAssessment.mcqScore : sub.mcqPoints !== undefined ? sub.mcqPoints : (sub.score !== undefined ? sub.score : 0);
@@ -367,7 +386,7 @@ export default function SubmissionsTab() {
                       </td>
                       <td className="py-3 px-4 font-mono-code font-bold text-slate-800">
                         {sub.mode === 'practice' ? `Lượt ${sub.attemptNumber ?? '—'}` : (sub.examCode || '—')}
-                        {sub.mode === 'practice' && <div className="text-[10px] text-slate-500 font-normal">{sub.practiceSet ? 'Có bộ câu hỏi đã lưu' : 'Bản tổng hợp cũ'}</div>}
+                        {sub.mode === 'practice' && <div className="text-[10px] text-slate-500 font-normal">{(sub.practiceSet || sub._hasCloudPracticeSet) ? 'Có bộ câu hỏi đã lưu' : 'Bản tổng hợp cũ'}</div>}
                       </td>
                       <td className="py-3 px-4 text-center font-bold text-slate-800">
                         {autoScore}đ
@@ -451,7 +470,7 @@ export default function SubmissionsTab() {
                         <div className="flex items-center justify-center space-x-1.5">
                           <button
                             type="button"
-                            onClick={() => sub.mode === 'practice' ? setPracticeReview(sub) : openGradingModal(sub)}
+                            onClick={() => sub.mode === 'practice' ? handleOpenPracticeReview(sub) : openGradingModal(sub)}
                             title={sub.mode === 'practice' ? 'Xem bản ôn tập đã lưu, không chấm hoặc đổi điểm' : 'Xem toàn bộ bài làm (từ trắc nghiệm đến tự luận) & Chấm điểm'}
                             className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center space-x-1"
                           >
@@ -508,6 +527,29 @@ export default function SubmissionsTab() {
             </tbody>
           </table>
         </div>
+        {filteredSubmissions.length > visibleRowsLimit && (
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-50 border-t border-slate-200 text-xs text-slate-700">
+            <span>
+              Đang hiển thị <strong>{visibleSubmissions.length}/{filteredSubmissions.length}</strong> bài nộp (lọc theo lớp hoặc tìm tên để xem nhanh hơn).
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setVisibleRowsLimit(prev => prev + 100)}
+                className="px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-bold transition"
+              >
+                Xem thêm 100 dòng
+              </button>
+              <button
+                type="button"
+                onClick={() => setVisibleRowsLimit(filteredSubmissions.length)}
+                className="px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold transition"
+              >
+                Xem tất cả
+              </button>
+            </div>
+          </div>
+        )}
       </div>
       {practiceReview && <div role="dialog" aria-modal="true" aria-label="Bài ôn tập đã lưu" className="fixed inset-0 z-[100] bg-slate-900/60 p-3 flex flex-col">
         <div className="flex justify-between items-center bg-white p-3 rounded-t-xl">

@@ -714,3 +714,58 @@ test('excludedPracticeAttemptIds được gửi trong rebuildKttx/syncAll và Ap
   const kttxRowRestored = sheets.get('Quy_Doi_KTTX').getRange(2, 1, 1, 12).getValues()[0];
   assert.strictEqual(kttxRowRestored[7], 4, 'Khi bỏ đánh dấu loại, Quy_Doi_KTTX khôi phục đủ 4 lượt');
 });
+
+test('processPracticeQueue với 1.500 lượt có practiceSet chạy nhanh (< 2s), chỉ notify 1 lần và lược bỏ practiceSet khỏi summary', async () => {
+  const store = new Map();
+  const localStorage = {
+    getItem: k => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: k => store.delete(k)
+  };
+  const win = { AsianSchoolExamTiming: require('../src/core/exam-timing.js'), addEventListener() {} };
+  const ctx = { window: win, self: win, localStorage, console, Date, Math, Map, Set, JSON, require, setTimeout, clearTimeout };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/normalize.js'), 'utf8'), ctx);
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/core/storage-service.js'), 'utf8'), ctx);
+  const svc = win.AsianSchoolStorage;
+
+  let summaryNotifyCount = 0;
+  svc.onPracticeSubmissionChange(() => { summaryNotifyCount += 1; });
+
+  const heavyPracticeSet = {
+    mcqQuestions: Array.from({ length: 28 }, (_, qIdx) => ({
+      id: qIdx + 1,
+      question: `Câu hỏi ${qIdx + 1} mô phỏng nội dung dài để kiểm tra bộ nhớ`,
+      options: ['Phương án A', 'Phương án B', 'Phương án C', 'Phương án D'],
+      correctAnswer: 0
+    })),
+    tfQuestions: [],
+    essayQuestions: [{ num: 1, question: 'Tự luận mẫu' }]
+  };
+
+  const rows = Array.from({ length: 1500 }, (_, i) => ({
+    id: `bulk_oom_${i + 1}`,
+    mode: 'practice',
+    grade: 10,
+    studentClass: '10/15',
+    studentId: `14170${String(i % 150).padStart(3, '0')}`,
+    fullName: `Hoc Sinh ${(i % 150) + 1}`,
+    score: 8.5,
+    finalScore: 8.5,
+    submittedAt: `2026-12-13T01:${String(i % 60).padStart(2, '0')}:00Z`,
+    practiceSet: heavyPracticeSet
+  }));
+
+  const t0 = Date.now();
+  await svc.processPracticeQueue(rows);
+  const elapsedMs = Date.now() - t0;
+
+  assert.ok(elapsedMs < 2000, `processPracticeQueue(1500 lượt) phải chạy nhanh < 2000ms (thực tế: ${elapsedMs}ms)`);
+  assert.strictEqual(summaryNotifyCount, 1, 'Chỉ được notify listener bảng điểm tổng hợp đúng 1 lần theo lô');
+  assert.strictEqual(svc.getPracticeAttempts().length, 1500, 'Phải giữ đủ 1.500 lượt chi tiết trong bộ nhớ');
+  const summaries = svc.getPracticeSubmissions();
+  assert.strictEqual(summaries.length, 150, 'Bảng tổng hợp phải gom đúng 150 học sinh');
+  summaries.forEach((s) => {
+    assert.strictEqual('practiceSet' in s, false, 'Bản tổng hợp không được ôm theo practiceSet nặng');
+    assert.strictEqual(s._hasCloudPracticeSet, true);
+  });
+});
