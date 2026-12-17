@@ -1,7 +1,16 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useAdmin } from '../AdminContext.js';
 import { getStudentsByClass, verifyStudentLms } from '../../core/roster-data.js';
-import { submissionRows, getRecordPeriod, getPracticeAttemptKey } from '../practiceSubmissions.js';
+import { submissionRows } from '../practiceSubmissions.js';
+import {
+  ALL_PRINT_CLASSES,
+  buildPracticeStudentSummaries,
+  buildExamStudentSummaries,
+  computeClassPracticeProgress,
+  computeClassExamProgress,
+  buildProgressReminderText,
+  getRosterOrderIndex
+} from '../classProgressCheck.js';
 
 function toLocalDateTimeInputValue(isoStr) {
   if (!isoStr) return '';
@@ -48,12 +57,21 @@ export default function PrintTab() {
     handleUpdateClassKttxRule,
     handleSetStudentSelectedAttempts,
     isSyncingDrive = false,
+    cloudStatus = {},
     config = {},
     setConfig
   } = useAdmin();
 
   const [expandedStudentKey, setExpandedStudentKey] = useState(null);
+  const [progressFilter, setProgressFilter] = useState('all'); // 'all' | 'pending' | 'complete'
+  const [showMissingInTable, setShowMissingInTable] = useState(false);
+  const [showAllClassesOverview, setShowAllClassesOverview] = useState(false);
+  const [copiedReminder, setCopiedReminder] = useState(false);
   const activePeriod = printPeriod === 'midterm' ? 'midterm' : 'final';
+
+  useEffect(() => {
+    setCopiedReminder(false);
+  }, [printClass, printType, activePeriod]);
   const kttxDeductions = useMemo(
     () => (config && config.kttxDeductions && typeof config.kttxDeductions === 'object' ? config.kttxDeductions : {}),
     [config]
@@ -213,212 +231,25 @@ export default function PrintTab() {
     return sub.fullName || '';
   };
 
-  const getRosterIndex = (sub) => {
-    if (!classRoster || classRoster.length === 0) return 999;
-    const idx = classRoster.findIndex(st => 
-      verifyStudentLms(st, sub.studentId) || 
-      String(st.studentId).trim() === String(sub.studentId).trim() ||
-      (st.fullName && sub.fullName && st.fullName.trim().toLowerCase() === sub.fullName.trim().toLowerCase())
-    );
-    return idx !== -1 ? idx : 999;
-  };
+  const getRosterIndex = (sub) => getRosterOrderIndex(classRoster, sub);
+
+  const allPracticeRows = useMemo(
+    () => submissionRows([], practiceSubs || [], practiceAttempts || []),
+    [practiceSubs, practiceAttempts]
+  );
 
   // 1. Lọc và gom nhóm bài nộp ôn tập theo đúng đợt (Cuối HK1 / Giữa HK1) & Duy nhất 1 HS / Mã LMS
-  const uniquePracticeSubs = useMemo(() => {
-    const allPracticeRows = submissionRows([], practiceSubs || [], practiceAttempts || []);
-    const classSubs = allPracticeRows.filter(s => s.studentClass === printClass && getRecordPeriod(s) === activePeriod);
-    const map = new Map();
-    classSubs.forEach(sub => {
-      const key = String(sub.studentId || '').trim();
-      if (!key) return;
-      const pts = Number(sub.finalScore !== undefined ? sub.finalScore : (sub.score !== undefined ? sub.score : 0)) || 0;
-      const reportedAttempts = Math.max(1, Number(sub.totalAttempts) || Number(sub.attemptNumber) || 1);
-      const hasDuration = sub.durationSeconds !== undefined && sub.durationSeconds !== null && sub.durationSeconds !== '' && Number.isFinite(Number(sub.durationSeconds));
-      const durationSec = hasDuration ? Number(sub.durationSeconds) : null;
-      const violations = Number(sub.violations || 0) || 0;
-      const attemptKey = getPracticeAttemptKey(sub);
-      const isExcluded = Boolean(attemptKey && excludedPracticeAttemptIds[attemptKey]);
-      const isApprovedOverride = !isExcluded && Boolean(attemptKey && approvedPracticeAttemptIds[attemptKey]);
-      const isFast = hasDuration && durationSec < 120;
-      const isViolated = violations > 2;
-      const isAutoRejected = isFast || isViolated;
-      const subMs = sub.submittedAt ? Date.parse(sub.submittedAt) : NaN;
-      const isOutsideWindow = activePeriod === 'final' && hasTimeWindow && (
-        !Number.isFinite(subMs) ||
-        (Number.isFinite(startMs) && subMs < startMs) ||
-        (Number.isFinite(endMs) && subMs > endMs)
-      );
-
-      const attemptItem = {
-        attemptKey,
-        id: sub.id || '',
-        score: pts,
-        reportedAttempts,
-        correctCount: sub.correctCount,
-        totalQuestions: sub.totalQuestions,
-        durationSeconds: durationSec,
-        durationFormatted: sub.durationFormatted || (hasDuration ? `${Math.floor(durationSec / 60)}p ${String(durationSec % 60).padStart(2, '0')}s` : '—'),
-        violations,
-        submittedAt: sub.submittedAt || '',
-        isExcluded,
-        isApprovedOverride,
-        isFast,
-        isViolated,
-        isAutoRejected,
-        isOutsideWindow,
-        isValidCk1: false,
-        isManualSelected: false,
-        isCountedInKttx: false,
-        raw: sub
-      };
-
-      let entry = map.get(key);
-      if (!entry) {
-        entry = {
-          fallbackSub: sub,
-          attemptsList: [],
-          maxReportedAttempts: 0,
-          fallbackSubmittedAt: sub.submittedAt || '',
-          allIds: []
-        };
-        map.set(key, entry);
-      }
-      entry.attemptsList.push(attemptItem);
-      if (sub.id && !entry.allIds.includes(sub.id)) entry.allIds.push(sub.id);
-      if (sub.submittedAt && (!entry.fallbackSubmittedAt || String(sub.submittedAt) > String(entry.fallbackSubmittedAt))) {
-        entry.fallbackSubmittedAt = sub.submittedAt;
-      }
-      entry.maxReportedAttempts = Math.max(entry.maxReportedAttempts, reportedAttempts);
-    });
-
-    const pickByMode = (candidates, count, mode) => {
-      if (mode === 'first') return candidates.slice(0, count);
-      if (mode === 'latest') return candidates.slice(-count);
-      return candidates.slice().sort((a, b) => b.score - a.score).slice(0, count);
-    };
-
-    return Array.from(map.values())
-      .map(entry => {
-        const sortedAttempts = entry.attemptsList.slice().sort((a, b) => {
-          const cmp = String(a.submittedAt || '').localeCompare(String(b.submittedAt || ''));
-          return cmp !== 0 ? cmp : String(a.attemptKey || '').localeCompare(String(b.attemptKey || ''));
-        });
-        const sampleSub = entry.fallbackSub;
-        const key = String(sampleSub.studentId || '').trim();
-        const gradeVal = Number(String(sampleSub.grade || String(printClass || '').split('/')[0] || '').trim()) || 0;
-        const deductionRaw = kttxDeductions[`${gradeVal}|${key}`] ?? kttxDeductions[key] ?? 0;
-        const deductions = Math.max(0, Math.min(10, Math.round(Number(deductionRaw) || 0)));
-        const requiredAttempts = 4 + deductions;
-
-        const manualRaw = activePeriod === 'final' ? kttxStudentSelectedAttempts[`${gradeVal}|${key}`] : null;
-        const isManualSelection = Array.isArray(manualRaw);
-        const manualSet = isManualSelection ? new Set(manualRaw) : null;
-
-        const annotatedAttempts = sortedAttempts.map(att => {
-          const isManualSelected = isManualSelection && Boolean(att.attemptKey && manualSet.has(att.attemptKey));
-          const isValidCk1 = isManualSelection
-            ? isManualSelected
-            : (!att.isExcluded && !att.isOutsideWindow && (att.isApprovedOverride || !att.isAutoRejected));
-          return { ...att, isManualSelected, isValidCk1 };
-        });
-
-        const excludedCount = isManualSelection ? 0 : annotatedAttempts.filter(a => a.isExcluded).length;
-        const outsideWindowCount = isManualSelection ? 0 : annotatedAttempts.filter(a => !a.isExcluded && a.isOutsideWindow).length;
-        const activeAttempts = isManualSelection
-          ? annotatedAttempts.filter(a => a.isManualSelected)
-          : annotatedAttempts.filter(a => !a.isExcluded && !a.isOutsideWindow);
-        const validCandidates = isManualSelection
-          ? activeAttempts
-          : activeAttempts.filter(a => a.isValidCk1);
-
-        const chosen = isManualSelection
-          ? validCandidates.slice(0, Math.max(requiredAttempts, validCandidates.length))
-          : pickByMode(validCandidates, requiredAttempts, pickMode);
-        const chosenKeys = new Set(chosen.map(c => c.attemptKey).filter(Boolean));
-        const finalAttempts = annotatedAttempts.map(att => ({
-          ...att,
-          isCountedInKttx: Boolean(att.attemptKey && chosenKeys.has(att.attemptKey))
-        }));
-
-        const invalidFastCount = isManualSelection ? 0 : activeAttempts.filter(a => !a.isApprovedOverride && a.isFast).length;
-        const invalidViolationCount = isManualSelection ? 0 : activeAttempts.filter(a => !a.isApprovedOverride && a.isViolated).length;
-        const approvedOverrideCount = isManualSelection ? 0 : activeAttempts.filter(a => a.isApprovedOverride && a.isAutoRejected).length;
-
-        let bestScore = 0;
-        let hasActiveScore = false;
-        let bestActiveSub = null;
-        let latestActiveSubmittedAt = '';
-        let activeMaxReported = 0;
-        const scores = [];
-        activeAttempts.forEach(a => {
-          scores.push(a.score);
-          activeMaxReported = Math.max(activeMaxReported, a.reportedAttempts);
-          if (a.submittedAt && (!latestActiveSubmittedAt || String(a.submittedAt) > String(latestActiveSubmittedAt))) {
-            latestActiveSubmittedAt = a.submittedAt;
-          }
-          if (!hasActiveScore || a.score >= bestScore) {
-            hasActiveScore = true;
-            bestScore = a.score;
-            bestActiveSub = a.raw;
-          }
-        });
-
-        const baseSub = bestActiveSub || sampleSub;
-        const zeroedIfNoneActive = hasActiveScore
-          ? {}
-          : { score: 0, finalScore: 0, mcqPoints: 0, correctCount: undefined };
-
-        const validCount = validCandidates.length;
-        const denominator = isManualSelection ? Math.max(requiredAttempts, chosen.length) : requiredAttempts;
-        const kttxScore = chosen.length > 0
-          ? Math.round((chosen.reduce((sum, v) => sum + v.score, 0) / denominator) * 10) / 10
-          : 0;
-        const topAll4 = scores.slice().sort((a, b) => b - a).slice(0, 4);
-        const avgTop4 = topAll4.length > 0
-          ? Math.round((topAll4.reduce((sum, v) => sum + v, 0) / topAll4.length) * 10) / 10
-          : 0;
-
-        const recordCount = activeAttempts.length;
-        const totalAttempts = (isManualSelection || excludedCount > 0 || hasTimeWindow)
-          ? recordCount
-          : (activePeriod === 'final'
-              ? (recordCount > 1 ? recordCount : Math.max(recordCount, activeMaxReported))
-              : Math.max(recordCount, activeMaxReported));
-
-        return {
-          ...baseSub,
-          ...zeroedIfNoneActive,
-          bestScore: hasActiveScore ? bestScore : 0,
-          scores,
-          validScores: validCandidates.map(c => c.score),
-          attemptsList: finalAttempts,
-          invalidFastCount,
-          invalidViolationCount,
-          excludedCount,
-          outsideWindowCount,
-          approvedOverrideCount,
-          isManualSelection,
-          recordCount,
-          maxReportedAttempts: activeMaxReported,
-          allIds: entry.allIds,
-          gradeVal,
-          deductions,
-          requiredAttempts,
-          validCount,
-          kttxScore,
-          kttxColLabel: gradeVal === 10 ? 'KTTX 3' : 'KTTX 2',
-          avgTop4,
-          totalAttempts,
-          submittedAt: latestActiveSubmittedAt || entry.fallbackSubmittedAt || baseSub.submittedAt
-        };
-      })
-      .sort((a, b) => {
-        const posA = getRosterIndex(a);
-        const posB = getRosterIndex(b);
-        if (posA !== posB) return posA - posB;
-        return (a.studentId || '').localeCompare(b.studentId || '', undefined, { numeric: true });
-      });
-  }, [practiceSubs, practiceAttempts, printClass, activePeriod, classRoster, kttxDeductions, excludedPracticeAttemptIds, approvedPracticeAttemptIds, hasTimeWindow, startMs, endMs, pickMode, kttxStudentSelectedAttempts]);
+  const uniquePracticeSubs = useMemo(() => buildPracticeStudentSummaries({
+    className: printClass,
+    allPracticeRows,
+    activePeriod,
+    roster: classRoster,
+    kttxDeductions,
+    excludedPracticeAttemptIds,
+    approvedPracticeAttemptIds,
+    kttxClassRules,
+    kttxStudentSelectedAttempts
+  }), [allPracticeRows, printClass, activePeriod, classRoster, kttxDeductions, excludedPracticeAttemptIds, approvedPracticeAttemptIds, kttxClassRules, kttxStudentSelectedAttempts]);
 
   const formatConfirmedTime = (val) => {
     if (!val) return '';
@@ -435,32 +266,153 @@ export default function PrintTab() {
 
   // 2. Lọc và gom nhóm bài nộp thi chính thức theo đúng đợt: Duy nhất 1 học sinh / 1 mã LMS trong lớp
   // Sắp xếp chính xác theo thứ tự STT sổ điểm / danh sách học sinh của lớp
-  const uniqueExamSubs = useMemo(() => {
-    const classSubs = (submissions || []).filter(s => s.studentClass === printClass && getRecordPeriod(s) === activePeriod);
-    const map = new Map();
-    classSubs.forEach(sub => {
-      const key = String(sub.studentId || '').trim();
-      if (!key) return;
-      if (!map.has(key)) {
-        map.set(key, sub);
-      } else {
-        const existing = map.get(key);
-        if (sub.scoreConfirmed && !existing.scoreConfirmed) {
-          map.set(key, {
-            ...existing,
-            scoreConfirmed: true,
-            scoreConfirmedAt: sub.scoreConfirmedAt || existing.scoreConfirmedAt
-          });
-        }
+  const uniqueExamSubs = useMemo(() => buildExamStudentSummaries({
+    className: printClass,
+    submissions,
+    activePeriod,
+    roster: classRoster
+  }), [submissions, printClass, activePeriod, classRoster]);
+
+  // 2b. Kiểm tra tiến độ làm bài của lớp hiện tại & tổng quan 15 lớp
+  const practiceProgress = useMemo(() => computeClassPracticeProgress({
+    className: printClass,
+    roster: classRoster,
+    uniquePracticeSubs,
+    activePeriod,
+    kttxDeductions
+  }), [printClass, classRoster, uniquePracticeSubs, activePeriod, kttxDeductions]);
+
+  const examProgress = useMemo(() => computeClassExamProgress({
+    className: printClass,
+    roster: classRoster,
+    uniqueExamSubs
+  }), [printClass, classRoster, uniqueExamSubs]);
+
+  const activeProgress = printType === 'exam' ? examProgress : practiceProgress;
+
+  const allClassesSummary = useMemo(() => {
+    if (!showAllClassesOverview) return [];
+    return ALL_PRINT_CLASSES.map((cls) => {
+      const clsRoster = getStudentsByClass(cls) || [];
+      if (printType === 'exam') {
+        const clsExamSubs = buildExamStudentSummaries({
+          className: cls,
+          submissions,
+          activePeriod,
+          roster: clsRoster
+        });
+        return computeClassExamProgress({
+          className: cls,
+          roster: clsRoster,
+          uniqueExamSubs: clsExamSubs
+        });
       }
+      const clsPracticeSubs = buildPracticeStudentSummaries({
+        className: cls,
+        allPracticeRows,
+        activePeriod,
+        roster: clsRoster,
+        kttxDeductions,
+        excludedPracticeAttemptIds,
+        approvedPracticeAttemptIds,
+        kttxClassRules,
+        kttxStudentSelectedAttempts
+      });
+      return computeClassPracticeProgress({
+        className: cls,
+        roster: clsRoster,
+        uniquePracticeSubs: clsPracticeSubs,
+        activePeriod,
+        kttxDeductions
+      });
     });
-    return Array.from(map.values()).sort((a, b) => {
+  }, [showAllClassesOverview, printType, submissions, activePeriod, allPracticeRows, kttxDeductions, excludedPracticeAttemptIds, approvedPracticeAttemptIds, kttxClassRules, kttxStudentSelectedAttempts]);
+
+  const displayedExamRows = useMemo(() => {
+    const missingRows = (progressFilter === 'pending' || (progressFilter === 'all' && showMissingInTable))
+      ? examProgress.notSubmitted.map((st) => ({
+          _isMissingPlaceholder: true,
+          stt: st.stt,
+          studentId: st.studentId,
+          fullName: st.fullName,
+          studentClass: printClass
+        }))
+      : [];
+    const submittedList = progressFilter === 'pending' ? [] : uniqueExamSubs;
+    return [...submittedList, ...missingRows].sort((a, b) => {
       const posA = getRosterIndex(a);
       const posB = getRosterIndex(b);
       if (posA !== posB) return posA - posB;
-      return (a.studentId || '').localeCompare(b.studentId || '', undefined, { numeric: true });
+      return String(a.studentId || '').localeCompare(String(b.studentId || ''), undefined, { numeric: true });
     });
-  }, [submissions, printClass, activePeriod, classRoster]);
+  }, [uniqueExamSubs, examProgress.notSubmitted, showMissingInTable, progressFilter, printClass, classRoster]);
+
+  const displayedPracticeRows = useMemo(() => {
+    const isRowComplete = (sub) => (activePeriod === 'final' ? (sub.validCount || 0) >= (sub.requiredAttempts || 4) : true);
+    const filteredSubs = progressFilter === 'complete'
+      ? uniquePracticeSubs.filter(isRowComplete)
+      : (progressFilter === 'pending'
+          ? uniquePracticeSubs.filter(s => !isRowComplete(s))
+          : uniquePracticeSubs);
+    const missingRows = (progressFilter === 'pending' || (progressFilter === 'all' && showMissingInTable))
+      ? practiceProgress.notSubmitted.map((st) => ({
+          _isMissingPlaceholder: true,
+          stt: st.stt,
+          studentId: st.studentId,
+          fullName: st.fullName,
+          studentClass: printClass,
+          grade: st.gradeVal,
+          gradeVal: st.gradeVal,
+          deductions: st.deductions,
+          requiredAttempts: st.requiredAttempts,
+          validCount: 0,
+          totalAttempts: 0,
+          invalidFastCount: 0,
+          invalidViolationCount: 0,
+          excludedCount: 0,
+          outsideWindowCount: 0,
+          approvedOverrideCount: 0,
+          bestScore: 0,
+          kttxScore: 0,
+          kttxColLabel: st.kttxColLabel,
+          attemptsList: []
+        }))
+      : [];
+    return [...filteredSubs, ...missingRows].sort((a, b) => {
+      const posA = getRosterIndex(a);
+      const posB = getRosterIndex(b);
+      if (posA !== posB) return posA - posB;
+      return String(a.studentId || '').localeCompare(String(b.studentId || ''), undefined, { numeric: true });
+    });
+  }, [uniquePracticeSubs, practiceProgress.notSubmitted, activePeriod, progressFilter, showMissingInTable, printClass, classRoster]);
+
+  const handleCopyProgressReminder = async () => {
+    const text = buildProgressReminderText({
+      className: printClass,
+      printType,
+      activePeriod,
+      progress: activeProgress
+    });
+    if (!text) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+      } else if (typeof document !== 'undefined') {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand?.('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedReminder(true);
+      setTimeout(() => setCopiedReminder(false), 2500);
+    } catch {
+      // ignore clipboard errors in restricted contexts
+    }
+  };
 
   // 3. Tự động đổi tên file xuất bản in / PDF theo cú pháp tên lớp của Asian School
   const handlePrint = () => {
@@ -504,23 +456,26 @@ export default function PrintTab() {
       'Diem TB Quy Doi KTTX',
       'Trang Thai'
     ];
-    const rows = uniquePracticeSubs.map((sub, idx) => {
+    const exportSource = showMissingInTable ? displayedPracticeRows : uniquePracticeSubs;
+    const rows = exportSource.map((sub, idx) => {
       const matchedRoster = classRoster.find(st => verifyStudentLms(st, sub.studentId) || String(st.studentId).trim() === String(sub.studentId).trim());
-      const sttDisplay = matchedRoster?.stt || (idx + 1);
-      const pts = sub.bestScore !== undefined ? sub.bestScore : (sub.finalScore !== undefined ? sub.finalScore : (sub.score || 0));
-      const statusText = sub.validCount >= sub.requiredAttempts
-        ? `Du ${sub.kttxColLabel}`
-        : `Thieu ${sub.requiredAttempts - sub.validCount} luot`;
+      const sttDisplay = sub.stt || matchedRoster?.stt || (idx + 1);
+      const pts = sub._isMissingPlaceholder ? 0 : (sub.bestScore !== undefined ? sub.bestScore : (sub.finalScore !== undefined ? sub.finalScore : (sub.score || 0)));
+      const statusText = sub._isMissingPlaceholder
+        ? `Chua nop bai (0/${sub.requiredAttempts})`
+        : (sub.validCount >= sub.requiredAttempts
+            ? `Du ${sub.kttxColLabel}`
+            : `Thieu ${sub.requiredAttempts - sub.validCount} luot`);
       return [
         sttDisplay,
         sub.studentId || '',
-        getCanonicalName(sub),
+        sub._isMissingPlaceholder ? (sub.fullName || '') : getCanonicalName(sub),
         sub.studentClass || printClass,
         sub.kttxColLabel,
         sub.deductions,
         sub.requiredAttempts,
         sub.validCount,
-        sub.totalAttempts || 1,
+        sub._isMissingPlaceholder ? 0 : (sub.totalAttempts || 1),
         sub.invalidFastCount || 0,
         sub.invalidViolationCount || 0,
         sub.excludedCount || 0,
@@ -719,6 +674,291 @@ export default function PrintTab() {
           </div>
         </div>
 
+        {/* CẢNH BÁO ĐANG TẢI FIRESTORE */}
+        {printType === 'practice' && cloudStatus?.practiceLoading && !cloudStatus?.practiceLoaded && (
+          <div className="no-print print:hidden rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950 flex items-center gap-2">
+            <span>⏳</span>
+            <span>Đang tải toàn bộ dữ liệu lượt ôn tập từ máy chủ Firestore… Số lượt và tiến độ lớp có thể chưa đầy đủ cho đến khi tải xong.</span>
+          </div>
+        )}
+
+        {/* BẢNG KIỂM TRA TIẾN ĐỘ LỚP */}
+        {(() => {
+          const baseRowCount = printType === 'exam' ? uniqueExamSubs.length : uniquePracticeSubs.length;
+          const allFilterCount = (showMissingInTable && activeProgress.totalRoster > 0)
+            ? baseRowCount + activeProgress.notSubmittedCount
+            : baseRowCount;
+          const completedPct = activeProgress.totalRoster > 0
+            ? Math.min(100, Math.round((activeProgress.completedCount / activeProgress.totalRoster) * 100))
+            : 0;
+          const incompletePct = activeProgress.totalRoster > 0
+            ? Math.min(100 - completedPct, Math.round((activeProgress.incompleteCount / activeProgress.totalRoster) * 100))
+            : 0;
+          const isLoadingPractice = printType === 'practice' && cloudStatus?.practiceLoading && !cloudStatus?.practiceLoaded;
+          const cardTone = activeProgress.isClassComplete
+            ? 'border-emerald-300 bg-emerald-50/70'
+            : (activeProgress.totalRoster === 0 ? 'border-slate-200 bg-slate-50/70' : 'border-amber-300 bg-amber-50/50');
+
+          return (
+            <div className={`no-print print:hidden rounded-2xl border p-4 space-y-3 text-xs ${cardTone}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-black text-slate-900 text-sm">
+                    📊 Kiểm Tra Tiến Độ Lớp {printClass}
+                  </span>
+                  {isLoadingPractice ? (
+                    <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[11px]">
+                      ⏳ Đang tải từ máy chủ...
+                    </span>
+                  ) : activeProgress.totalRoster === 0 ? (
+                    <span className="px-2.5 py-1 rounded-full bg-slate-200 text-slate-700 font-bold text-[11px]">
+                      Chưa có danh sách lớp chuẩn
+                    </span>
+                  ) : activeProgress.isClassComplete ? (
+                    <span className="px-2.5 py-1 rounded-full bg-emerald-600 text-white font-extrabold text-[11px] shadow-sm">
+                      ✅ ĐÃ LÀM ĐỦ BÀI ({activeProgress.completedCount}/{activeProgress.totalRoster} HS • 100%)
+                    </span>
+                  ) : (
+                    <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-900 border border-rose-300 font-extrabold text-[11px]">
+                      ⚠️ CHƯA ĐỦ BÀI — Đủ {activeProgress.completedCount}/{activeProgress.totalRoster} HS ({activeProgress.percentComplete}%) • Còn {activeProgress.pendingCount} HS chưa xong
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleCopyProgressReminder}
+                    className={`px-2.5 py-1 rounded-lg border font-bold text-[11px] transition ${
+                      copiedReminder
+                        ? 'bg-emerald-600 text-white border-emerald-700'
+                        : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
+                    }`}
+                    title="Sao chép danh sách học sinh chưa nộp / thiếu lượt để gửi nhắc nhở lớp"
+                  >
+                    {copiedReminder ? '✓ Đã sao chép' : '📋 Copy danh sách nhắc nhở'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllClassesOverview(v => !v)}
+                    aria-expanded={showAllClassesOverview}
+                    className={`px-2.5 py-1 rounded-lg border font-bold text-[11px] transition ${
+                      showAllClassesOverview
+                        ? 'bg-slate-800 text-white border-slate-900'
+                        : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-300'
+                    }`}
+                  >
+                    {showAllClassesOverview ? '▲ Ẩn tổng quan 15 lớp' : '🏫 Tổng quan 15 lớp'}
+                  </button>
+                </div>
+              </div>
+
+              {activeProgress.totalRoster > 0 && (
+                <>
+                  <div className="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden flex">
+                    {completedPct > 0 && (
+                      <div
+                        className="bg-emerald-500 h-full transition-all"
+                        style={{ width: `${completedPct}%` }}
+                        title={`Đủ bài: ${activeProgress.completedCount} HS`}
+                      />
+                    )}
+                    {incompletePct > 0 && (
+                      <div
+                        className="bg-amber-400 h-full transition-all"
+                        style={{ width: `${incompletePct}%` }}
+                        title={`Đang thiếu lượt: ${activeProgress.incompleteCount} HS`}
+                      />
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold">
+                        Đủ bài: {activeProgress.completedCount}/{activeProgress.totalRoster} HS
+                      </span>
+                      {printType === 'practice' && activePeriod === 'final' && (
+                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">
+                          Thiếu lượt: {activeProgress.incompleteCount} HS
+                        </span>
+                      )}
+                      <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-900 font-bold">
+                        Chưa nộp: {activeProgress.notSubmittedCount} HS
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setProgressFilter('all')}
+                        className={`px-2.5 py-1 rounded-lg border font-bold transition ${
+                          progressFilter === 'all'
+                            ? 'bg-slate-800 text-white border-slate-900'
+                            : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                        }`}
+                      >
+                        Tất cả ({allFilterCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setProgressFilter('pending')}
+                        className={`px-2.5 py-1 rounded-lg border font-bold transition ${
+                          progressFilter === 'pending'
+                            ? 'bg-rose-600 text-white border-rose-700'
+                            : 'bg-white hover:bg-rose-50 text-rose-800 border-rose-300'
+                        }`}
+                      >
+                        ⚠️ Chưa đủ bài ({activeProgress.pendingCount} HS)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setProgressFilter('complete')}
+                        className={`px-2.5 py-1 rounded-lg border font-bold transition ${
+                          progressFilter === 'complete'
+                            ? 'bg-emerald-600 text-white border-emerald-700'
+                            : 'bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300'
+                        }`}
+                      >
+                        ✅ Đã đủ bài ({activeProgress.completedCount} HS)
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={showMissingInTable}
+                        onClick={() => setShowMissingInTable(v => !v)}
+                        className={`px-2.5 py-1 rounded-lg border font-bold transition ${
+                          showMissingInTable
+                            ? 'bg-indigo-600 text-white border-indigo-700'
+                            : 'bg-white hover:bg-indigo-50 text-indigo-800 border-indigo-300'
+                        }`}
+                      >
+                        👥 {showMissingInTable ? 'Ẩn HS chưa nộp' : 'Hiện HS chưa nộp trong bảng'} ({activeProgress.notSubmittedCount} HS)
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {!activeProgress.isClassComplete && activeProgress.totalRoster > 0 && (
+                <div className="space-y-2">
+                  {activeProgress.notSubmitted.length > 0 && (
+                    <div className="rounded-xl border border-rose-200 bg-white/90 px-3 py-2 space-y-1">
+                      <div className="font-bold text-rose-800 text-[11px]">
+                        ❌ Chưa nộp bài ({activeProgress.notSubmitted.length} HS):
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {activeProgress.notSubmitted.map(st => (
+                          <span
+                            key={st.studentId || st.fullName}
+                            className="inline-block px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-900 text-[11px] font-medium"
+                          >
+                            {st.stt ? `${st.stt}. ` : ''}{st.fullName} ({st.studentId})
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {printType === 'practice' && activePeriod === 'final' && activeProgress.incomplete.length > 0 && (
+                    <div className="rounded-xl border border-amber-200 bg-white/90 px-3 py-2 space-y-1">
+                      <div className="font-bold text-amber-900 text-[11px]">
+                        ⏳ Đang thiếu lượt ({activeProgress.incomplete.length} HS):
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {activeProgress.incomplete.map(st => (
+                          <span
+                            key={st.studentId || st.fullName}
+                            className="inline-block px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-950 text-[11px] font-medium"
+                          >
+                            {st.stt ? `${st.stt}. ` : ''}{st.fullName} ({st.studentId} • {st.validCount}/{st.requiredAttempts})
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {activeProgress.unmatched.length > 0 && (
+                    <div className="rounded-xl border border-slate-200 bg-white/90 px-3 py-2 text-[11px] text-slate-700">
+                      <span className="font-bold text-slate-800">⚠️ Ngoài danh sách lớp ({activeProgress.unmatched.length} HS): </span>
+                      {activeProgress.unmatched.map(u => `${u.fullName || 'Không tên'} (${u.studentId || '—'})`).join(', ')}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {showAllClassesOverview && (
+                <div className="rounded-xl border border-slate-300 bg-white overflow-hidden">
+                  <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 font-bold text-slate-800 text-[11px]">
+                    🏫 Tổng Quan Tiến Độ Toàn Trường (15 Lớp — {printType === 'exam' ? 'Thi' : 'Ôn tập'} {activePeriod === 'final' ? 'CK1' : 'GK1'})
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-[11px]">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 uppercase">
+                        <tr>
+                          <th className="py-1.5 px-2.5">Lớp</th>
+                          <th className="py-1.5 px-2.5 text-center">Sĩ Số</th>
+                          <th className="py-1.5 px-2.5 text-center">Đủ Bài</th>
+                          {printType === 'practice' && activePeriod === 'final' && (
+                            <th className="py-1.5 px-2.5 text-center">Thiếu Lượt</th>
+                          )}
+                          <th className="py-1.5 px-2.5 text-center">Chưa Nộp</th>
+                          <th className="py-1.5 px-2.5 text-center">Tiến Độ</th>
+                          <th className="py-1.5 px-2.5 text-center">Trạng Thái</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {allClassesSummary.map(row => {
+                          const isCurrent = row.className === printClass;
+                          return (
+                            <tr
+                              key={row.className}
+                              className={isCurrent ? 'bg-blue-50/80 font-bold' : 'hover:bg-slate-50'}
+                            >
+                              <td className="py-1.5 px-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setPrintClass(row.className)}
+                                  aria-label={`Xem lớp ${row.className}`}
+                                  className="text-blue-800 hover:underline font-bold"
+                                >
+                                  Lớp {row.className}
+                                </button>
+                              </td>
+                              <td className="py-1.5 px-2.5 text-center font-mono-code">{row.totalRoster} HS</td>
+                              <td className="py-1.5 px-2.5 text-center font-mono-code text-emerald-700 font-bold">
+                                {row.completedCount}/{row.totalRoster}
+                              </td>
+                              {printType === 'practice' && activePeriod === 'final' && (
+                                <td className="py-1.5 px-2.5 text-center font-mono-code text-amber-800">
+                                  {row.incompleteCount} HS
+                                </td>
+                              )}
+                              <td className="py-1.5 px-2.5 text-center font-mono-code text-rose-700">
+                                {row.notSubmittedCount} HS
+                              </td>
+                              <td className="py-1.5 px-2.5 text-center font-mono-code">{row.percentComplete}%</td>
+                              <td className="py-1.5 px-2.5 text-center">
+                                {row.isClassComplete ? (
+                                  <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-bold">
+                                    ✓ Đủ bài
+                                  </span>
+                                ) : (
+                                  <span className="inline-block px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 font-semibold">
+                                    Còn {row.pendingCount} HS
+                                  </span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
+
         {printType === 'exam' ? (
           <>
             <div className="text-center space-y-1">
@@ -748,24 +988,44 @@ export default function PrintTab() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-300">
-                {uniqueExamSubs.length === 0 ? (
+                {displayedExamRows.length === 0 ? (
                   <tr>
                     <td colSpan="9" className="py-8 text-center text-slate-500 italic">
-                      Chưa có dữ liệu bài nộp nào của Lớp {printClass}.
+                      {progressFilter === 'pending' && examProgress.isClassComplete
+                        ? `🎉 Toàn bộ học sinh Lớp ${printClass} đã nộp bài.`
+                        : `Chưa có dữ liệu bài nộp nào của Lớp ${printClass}.`}
                     </td>
                   </tr>
                 ) : (
-                  uniqueExamSubs.map((sub, idx) => {
+                  displayedExamRows.map((sub, idx) => {
+                    const matchedRoster = classRoster.find(st => verifyStudentLms(st, sub.studentId) || String(st.studentId).trim() === String(sub.studentId).trim());
+                    const sttDisplay = sub.stt || matchedRoster?.stt || (idx + 1);
+                    if (sub._isMissingPlaceholder) {
+                      return (
+                        <tr key={`missing-exam-${sub.studentId || idx}`} className="bg-rose-50/50 text-slate-700">
+                          <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code font-bold">{sttDisplay}</td>
+                          <td className="py-2 px-3 border-r border-slate-300 font-mono-code font-bold text-rose-700">{sub.studentId || '—'}</td>
+                          <td className="py-2 px-3 border-r border-slate-300 font-bold">{sub.fullName || '—'}</td>
+                          <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code text-slate-400">—</td>
+                          <td className="py-2 px-3 border-r border-slate-300 text-center text-slate-400">—</td>
+                          <td className="py-2 px-3 border-r border-slate-300 text-center text-slate-400">—</td>
+                          <td className="py-2 px-3 border-r border-slate-300 text-center font-bold text-rose-700">—</td>
+                          <td className="py-2 px-3 border-r border-slate-300 text-center">
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">
+                              Chưa nộp bài
+                            </span>
+                          </td>
+                          <td className="py-2 px-3 text-rose-700 italic">Chưa có bài nộp trên hệ thống</td>
+                        </tr>
+                      );
+                    }
                     const autoScore = sub.mcqPoints !== undefined ? sub.mcqPoints : (sub.score !== undefined ? sub.score : 0);
                     const essayScore = sub.isGraded ? (sub.essayTotal || 0) : 0;
                     const finalScore = sub.finalScore !== undefined ? sub.finalScore : (autoScore + essayScore);
-
-                    const matchedRoster = classRoster.find(st => verifyStudentLms(st, sub.studentId) || String(st.studentId).trim() === String(sub.studentId).trim());
-                    const sttDisplay = matchedRoster?.stt || (idx + 1);
                     const confirmedTime = formatConfirmedTime(sub.scoreConfirmedAt);
 
                     return (
-                      <tr key={idx} className="text-slate-900">
+                      <tr key={sub.id || sub.studentId || idx} className="text-slate-900">
                         <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code font-bold">{sttDisplay}</td>
                         <td className="py-2 px-3 border-r border-slate-300 font-mono-code font-bold text-blue-900">{sub.studentId || '—'}</td>
                         <td className="py-2 px-3 border-r border-slate-300 font-bold">
@@ -824,7 +1084,7 @@ export default function PrintTab() {
             {/* KHỐI KÝ TÊN */}
             <div className="pt-8 flex justify-between items-end text-xs text-slate-800">
               <div>
-                <p>Số lượng học sinh nộp bài: <strong>{uniqueExamSubs.length}</strong> học sinh</p>
+                <p>Số lượng học sinh nộp bài: <strong>{examProgress.totalRoster > 0 ? `${uniqueExamSubs.length}/${examProgress.totalRoster}` : uniqueExamSubs.length}</strong> học sinh</p>
                 <p>Số lượng bài đã chấm: <strong>{uniqueExamSubs.filter(s => s.isGraded).length}</strong> bài</p>
                 <p>Số lượng học sinh đã xác nhận điểm: <strong>{uniqueExamSubs.filter(s => s.scoreConfirmed).length}/{uniqueExamSubs.length}</strong> học sinh</p>
               </div>
@@ -974,19 +1234,74 @@ export default function PrintTab() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-300">
-                {uniquePracticeSubs.length === 0 ? (
+                {displayedPracticeRows.length === 0 ? (
                   <tr>
                     <td colSpan={activePeriod === 'final' ? 11 : 10} className="py-8 text-center text-slate-500 italic">
-                      Chưa có dữ liệu bài làm ôn tập đề cương {activePeriod === 'final' ? 'Cuối HK1' : 'Giữa HK1'} nào của Lớp {printClass}.
+                      {progressFilter === 'pending' && practiceProgress.isClassComplete
+                        ? `🎉 Toàn bộ học sinh Lớp ${printClass} đã làm đủ số lượt yêu cầu!`
+                        : `Chưa có dữ liệu bài làm ôn tập đề cương ${activePeriod === 'final' ? 'Cuối HK1' : 'Giữa HK1'} nào của Lớp ${printClass}.`}
                     </td>
                   </tr>
                 ) : (
-                  uniquePracticeSubs.map((sub, idx) => {
+                  displayedPracticeRows.map((sub, idx) => {
+                    const matchedRoster = classRoster.find(st => verifyStudentLms(st, sub.studentId) || String(st.studentId).trim() === String(sub.studentId).trim());
+                    const sttDisplay = sub.stt || matchedRoster?.stt || (idx + 1);
+                    if (sub._isMissingPlaceholder) {
+                      return (
+                        <tr key={`missing-prac-${sub.studentId || idx}`} className="bg-rose-50/50 text-slate-700">
+                          <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code font-bold">{sttDisplay}</td>
+                          <td className="py-2 px-3 border-r border-slate-300 font-mono-code font-bold text-rose-700">{sub.studentId || '—'}</td>
+                          <td className="py-2 px-3 border-r border-slate-300 font-bold">{sub.fullName || '—'}</td>
+                          <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code font-bold text-rose-700">
+                            {activePeriod === 'final' ? `0/${sub.requiredAttempts} (0 lượt)` : '0 lượt'}
+                          </td>
+                          {activePeriod === 'final' && (
+                            <td className="py-2 px-2 border-r border-slate-300 text-center">
+                              <div className="print:hidden no-print inline-flex items-center gap-1.5">
+                                <label className="inline-flex flex-col items-center text-[10px] font-semibold text-indigo-900">
+                                  <span>Lượt Y/C</span>
+                                  <input
+                                    type="number"
+                                    min={4}
+                                    max={14}
+                                    value={sub.requiredAttempts}
+                                    aria-label={`Số lượt yêu cầu ${sub.fullName || sub.studentId}`}
+                                    onChange={e => handleUpdateRequiredAttempts(sub.gradeVal, sub.studentId, e.target.value)}
+                                    className="w-12 px-1 py-1 text-center border border-indigo-300 bg-indigo-50/40 rounded font-bold text-xs text-indigo-950"
+                                  />
+                                </label>
+                                <label className="inline-flex flex-col items-center text-[10px] font-semibold text-slate-600">
+                                  <span>Trừ</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={10}
+                                    value={sub.deductions}
+                                    aria-label={`Điểm trừ ${sub.fullName || sub.studentId}`}
+                                    onChange={e => handleUpdateDeduction(sub.gradeVal, sub.studentId, e.target.value)}
+                                    className="w-12 px-1 py-1 text-center border border-slate-300 rounded font-bold text-xs"
+                                  />
+                                </label>
+                              </div>
+                              <span className="hidden print:inline font-mono-code font-bold">{sub.requiredAttempts} ({sub.deductions})</span>
+                            </td>
+                          )}
+                          <td className="py-2 px-3 border-r border-slate-300 text-center font-black text-rose-700">0 điểm</td>
+                          <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code text-slate-400">—</td>
+                          <td className="py-2 px-3 border-r border-slate-300 text-center font-mono-code text-[11px] text-slate-400">—</td>
+                          <td className="py-2 px-3 border-r border-slate-300 text-center font-bold">
+                            <span className="text-rose-700 font-bold">Chưa nộp bài</span>
+                          </td>
+                          <td className="py-2 px-3 border-r border-slate-300 text-rose-700 italic">
+                            {activePeriod === 'final' ? `Chưa nộp bài (0/${sub.requiredAttempts})` : 'Chưa nộp bài'}
+                          </td>
+                          <td className="py-2 px-3 text-center print:hidden no-print text-slate-400">—</td>
+                        </tr>
+                      );
+                    }
                     const pts = sub.bestScore !== undefined ? sub.bestScore : (sub.finalScore !== undefined ? sub.finalScore : (sub.score || 0));
                     const isPass = (activePeriod === 'final' ? sub.kttxScore : pts) >= 6.0;
                     const attempts = sub.totalAttempts || sub.attemptNumber || 1;
-                    const matchedRoster = classRoster.find(st => verifyStudentLms(st, sub.studentId) || String(st.studentId).trim() === String(sub.studentId).trim());
-                    const sttDisplay = matchedRoster?.stt || (idx + 1);
                     const studentName = getCanonicalName(sub);
                     const rowExpandKey = `${sub.studentClass || printClass}:${sub.studentId || idx}`;
                     const isExpanded = expandedStudentKey === rowExpandKey;
@@ -1339,7 +1654,10 @@ export default function PrintTab() {
             {/* KHỐI KÝ TÊN */}
             <div className="pt-8 flex justify-between items-end text-xs text-slate-800">
               <div>
-                <p>Tổng số học sinh ôn tập: <strong>{uniquePracticeSubs.length}</strong> học sinh</p>
+                <p>Tổng số học sinh ôn tập: <strong>{practiceProgress.totalRoster > 0 ? `${uniquePracticeSubs.length}/${practiceProgress.totalRoster}` : uniquePracticeSubs.length}</strong> học sinh</p>
+                {activePeriod === 'final' && practiceProgress.totalRoster > 0 && (
+                  <p>Số học sinh đã đủ lượt KTTX: <strong>{practiceProgress.completedCount}/{practiceProgress.totalRoster}</strong> học sinh</p>
+                )}
                 <p>Số học sinh đạt chuẩn (≥ 6.0đ): <strong>{uniquePracticeSubs.filter(s => (s.bestScore >= 6.0 || s.finalScore >= 6.0 || s.score >= 6.0)).length}</strong> học sinh</p>
               </div>
               <div className="text-center space-y-12">

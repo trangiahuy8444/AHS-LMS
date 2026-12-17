@@ -38,7 +38,10 @@
     connected: false,
     firestoreReady: false,
     lastError: null,
-    lastSyncAt: null
+    lastSyncAt: null,
+    practiceLoaded: false,
+    practiceLoading: false,
+    practiceCount: 0
   };
 
   function updateStatus(updates) {
@@ -437,6 +440,7 @@
       const { practiceSet, ...rest } = raw;
       return practiceSet ? { ...rest, id: doc.id, _hasCloudPracticeSet: true } : { ...rest, id: doc.id };
     };
+    updateStatus({ practiceLoading: true });
     db.collection('practice_results').onSnapshot(
       (snapshot) => {
         if (!storage || !snapshot) return;
@@ -450,6 +454,12 @@
           storage.processPracticeQueue(Array.from(practiceDocMap.values()), deleteFn, {
             activeIds: new Set(practiceDocMap.keys()),
             incremental: false
+          });
+          updateStatus({
+            practiceLoading: false,
+            practiceLoaded: true,
+            practiceCount: practiceDocMap.size,
+            lastSyncAt: new Date().toISOString()
           });
           return;
         }
@@ -472,8 +482,17 @@
           activeIds: new Set(practiceDocMap.keys()),
           incremental: true
         });
+        updateStatus({
+          practiceLoading: false,
+          practiceLoaded: true,
+          practiceCount: practiceDocMap.size,
+          lastSyncAt: new Date().toISOString()
+        });
       },
-      (error) => console.warn('[Firestore] Lắng nghe practice_results thất bại:', error.message)
+      (error) => {
+        console.warn('[Firestore] Lắng nghe practice_results thất bại:', error.message);
+        updateStatus({ practiceLoading: false, lastError: error.message });
+      }
     );
   }
 
