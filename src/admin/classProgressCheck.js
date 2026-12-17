@@ -1,6 +1,9 @@
 import { verifyStudentLms } from '../core/roster-data.js';
 import { getRecordPeriod, getPracticeAttemptKey } from './practiceSubmissions.js';
 
+export const MAX_KTTX_DEDUCTIONS = 99;
+export const MAX_KTTX_REQUIRED_ATTEMPTS = 4 + MAX_KTTX_DEDUCTIONS;
+
 export const ALL_PRINT_CLASSES = [
   '8/19', '8/20', '8/21', '8/22', '8/23',
   '9/20', '9/21', '9/22', '9/23', '9/24', '9/25', '9/26',
@@ -27,7 +30,7 @@ export function getRosterOrderIndex(roster, sub) {
 function getRequiredAttemptsForStudent(gradeVal, studentId, kttxDeductions = {}) {
   const key = String(studentId || '').trim();
   const deductionRaw = kttxDeductions[`${gradeVal}|${key}`] ?? kttxDeductions[key] ?? 0;
-  const deductions = Math.max(0, Math.min(10, Math.round(Number(deductionRaw) || 0)));
+  const deductions = Math.max(0, Math.min(MAX_KTTX_DEDUCTIONS, Math.round(Number(deductionRaw) || 0)));
   return {
     deductions,
     requiredAttempts: 4 + deductions

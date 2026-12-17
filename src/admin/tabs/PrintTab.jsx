@@ -3,6 +3,8 @@ import { useAdmin } from '../AdminContext.js';
 import { getStudentsByClass, verifyStudentLms } from '../../core/roster-data.js';
 import { submissionRows } from '../practiceSubmissions.js';
 import {
+  MAX_KTTX_DEDUCTIONS,
+  MAX_KTTX_REQUIRED_ATTEMPTS,
   ALL_PRINT_CLASSES,
   buildPracticeStudentSummaries,
   buildExamStudentSummaries,
@@ -195,7 +197,7 @@ export default function PrintTab() {
   const handleUpdateDeduction = (gradeVal, studentId, rawVal) => {
     const cleanId = String(studentId || '').trim();
     if (!cleanId) return;
-    const parsed = Math.max(0, Math.min(10, Math.round(Number(rawVal) || 0)));
+    const parsed = Math.max(0, Math.min(MAX_KTTX_DEDUCTIONS, Math.round(Number(rawVal) || 0)));
     const key = `${gradeVal}|${cleanId}`;
     const nextMap = { ...kttxDeductions };
     if (parsed > 0) {
@@ -214,7 +216,7 @@ export default function PrintTab() {
   };
 
   const handleUpdateRequiredAttempts = (gradeVal, studentId, rawAttempts) => {
-    const parsedAttempts = Math.max(4, Math.min(14, Math.round(Number(rawAttempts) || 4)));
+    const parsedAttempts = Math.max(4, Math.min(MAX_KTTX_REQUIRED_ATTEMPTS, Math.round(Number(rawAttempts) || 4)));
     handleUpdateDeduction(gradeVal, studentId, parsedAttempts - 4);
   };
 
@@ -1263,11 +1265,11 @@ export default function PrintTab() {
                                   <input
                                     type="number"
                                     min={4}
-                                    max={14}
+                                    max={MAX_KTTX_REQUIRED_ATTEMPTS}
                                     value={sub.requiredAttempts}
                                     aria-label={`Số lượt yêu cầu ${sub.fullName || sub.studentId}`}
                                     onChange={e => handleUpdateRequiredAttempts(sub.gradeVal, sub.studentId, e.target.value)}
-                                    className="w-12 px-1 py-1 text-center border border-indigo-300 bg-indigo-50/40 rounded font-bold text-xs text-indigo-950"
+                                    className="w-14 px-1 py-1 text-center border border-indigo-300 bg-indigo-50/40 rounded font-bold text-xs text-indigo-950"
                                   />
                                 </label>
                                 <label className="inline-flex flex-col items-center text-[10px] font-semibold text-slate-600">
@@ -1275,11 +1277,11 @@ export default function PrintTab() {
                                   <input
                                     type="number"
                                     min={0}
-                                    max={10}
+                                    max={MAX_KTTX_DEDUCTIONS}
                                     value={sub.deductions}
                                     aria-label={`Điểm trừ ${sub.fullName || sub.studentId}`}
                                     onChange={e => handleUpdateDeduction(sub.gradeVal, sub.studentId, e.target.value)}
-                                    className="w-12 px-1 py-1 text-center border border-slate-300 rounded font-bold text-xs"
+                                    className="w-14 px-1 py-1 text-center border border-slate-300 rounded font-bold text-xs"
                                   />
                                 </label>
                               </div>
@@ -1386,11 +1388,11 @@ export default function PrintTab() {
                                 <input
                                   type="number"
                                   min={4}
-                                  max={14}
+                                  max={MAX_KTTX_REQUIRED_ATTEMPTS}
                                   value={sub.requiredAttempts}
                                   aria-label={`Số lượt yêu cầu ${studentName || sub.studentId}`}
                                   onChange={e => handleUpdateRequiredAttempts(sub.gradeVal, sub.studentId, e.target.value)}
-                                  className="w-12 px-1 py-1 text-center border border-indigo-300 bg-indigo-50/40 rounded font-bold text-xs text-indigo-950"
+                                  className="w-14 px-1 py-1 text-center border border-indigo-300 bg-indigo-50/40 rounded font-bold text-xs text-indigo-950"
                                 />
                               </label>
                               <label className="inline-flex flex-col items-center text-[10px] font-semibold text-slate-600">
@@ -1398,11 +1400,11 @@ export default function PrintTab() {
                                 <input
                                   type="number"
                                   min={0}
-                                  max={10}
+                                  max={MAX_KTTX_DEDUCTIONS}
                                   value={sub.deductions}
                                   aria-label={`Điểm trừ ${studentName || sub.studentId}`}
                                   onChange={e => handleUpdateDeduction(sub.gradeVal, sub.studentId, e.target.value)}
-                                  className="w-12 px-1 py-1 text-center border border-slate-300 rounded font-bold text-xs"
+                                  className="w-14 px-1 py-1 text-center border border-slate-300 rounded font-bold text-xs"
                                 />
                               </label>
                             </div>

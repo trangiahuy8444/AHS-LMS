@@ -303,4 +303,24 @@ describe('PrintTab Progress Check UI', () => {
     fireEvent.click(screen.getByRole('button', { name: /Hiện HS chưa nộp trong bảng/i }));
     expect(screen.getAllByText('Chưa nộp bài').length).toBe(roster819.length - 1);
   });
+
+  it('Cho phép nhập Điểm Trừ > 10 (tối đa 99) và cập nhật Lượt Y/C tương ứng không bị kẹt ở 10', () => {
+    const roster922 = getStudentsByClass('9/22');
+    const st = roster922[0];
+    const attempts = makeValidPracticeAttempts(roster922.slice(0, 1), 4);
+    render(<ProgressHarness initialClass="9/22" practiceAttempts={attempts} />);
+
+    const dedInput = screen.getByLabelText(`Điểm trừ ${st.fullName}`);
+    const reqInput = screen.getByLabelText(`Số lượt yêu cầu ${st.fullName}`);
+
+    fireEvent.change(dedInput, { target: { value: '15' } });
+    expect(dedInput.value).toBe('15');
+    expect(reqInput.value).toBe('19');
+    expect(screen.getByText('4/19 (4 lượt)')).toBeTruthy();
+
+    fireEvent.change(reqInput, { target: { value: '20' } });
+    expect(reqInput.value).toBe('20');
+    expect(dedInput.value).toBe('16');
+    expect(screen.getByText('4/20 (4 lượt)')).toBeTruthy();
+  });
 });

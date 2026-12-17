@@ -673,7 +673,7 @@ function rebuildKttxConversionSheet(ss, incomingDeductions, incomingExcludedIds,
   if (incomingDeductions && typeof incomingDeductions === "object") {
     for (var rawKey in incomingDeductions) {
       if (!Object.prototype.hasOwnProperty.call(incomingDeductions, rawKey)) continue;
-      var parsedDed = Math.max(0, Math.min(10, Math.round(Number(incomingDeductions[rawKey]) || 0)));
+      var parsedDed = Math.max(0, Math.min(99, Math.round(Number(incomingDeductions[rawKey]) || 0)));
       var cleanRawKey = String(rawKey || "").trim();
       if (!cleanRawKey) continue;
       if (cleanRawKey.indexOf("|") !== -1) {
