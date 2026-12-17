@@ -71,6 +71,20 @@ export default function PrintTab() {
   const [copiedReminder, setCopiedReminder] = useState(false);
   const activePeriod = printPeriod === 'midterm' ? 'midterm' : 'final';
 
+  const loadedClassesList = Array.isArray(cloudStatus?.practiceLoadedClasses) ? cloudStatus.practiceLoadedClasses : [];
+  const isCurrentClassPracticeReady = Boolean(
+    cloudStatus?.practiceLoaded ||
+    loadedClassesList.includes(printClass)
+  );
+  const isLoadingCurrentPracticeClass = printType === 'practice' && Boolean(cloudStatus?.practiceLoading) && !isCurrentClassPracticeReady;
+  const isLoadingOtherClasses = printType === 'practice' && Boolean(cloudStatus?.practiceLoading) && !cloudStatus?.practiceLoaded;
+
+  useEffect(() => {
+    if (printType === 'practice' && printClass && !isCurrentClassPracticeReady) {
+      window.AsianSchoolCloud?.loadPracticeClass?.(printClass);
+    }
+  }, [printType, printClass, isCurrentClassPracticeReady]);
+
   useEffect(() => {
     setCopiedReminder(false);
   }, [printClass, printType, activePeriod]);
@@ -677,10 +691,10 @@ export default function PrintTab() {
         </div>
 
         {/* CẢNH BÁO ĐANG TẢI FIRESTORE */}
-        {printType === 'practice' && cloudStatus?.practiceLoading && !cloudStatus?.practiceLoaded && (
+        {isLoadingCurrentPracticeClass && (
           <div className="no-print print:hidden rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950 flex items-center gap-2">
             <span>⏳</span>
-            <span>Đang tải toàn bộ dữ liệu lượt ôn tập từ máy chủ Firestore… Số lượt và tiến độ lớp có thể chưa đầy đủ cho đến khi tải xong.</span>
+            <span>Đang ưu tiên tải dữ liệu ôn tập Lớp {printClass} từ máy chủ Firestore… (chỉ mất vài giây)</span>
           </div>
         )}
 
@@ -696,10 +710,12 @@ export default function PrintTab() {
           const incompletePct = activeProgress.totalRoster > 0
             ? Math.min(100 - completedPct, Math.round((activeProgress.incompleteCount / activeProgress.totalRoster) * 100))
             : 0;
-          const isLoadingPractice = printType === 'practice' && cloudStatus?.practiceLoading && !cloudStatus?.practiceLoaded;
-          const cardTone = activeProgress.isClassComplete
-            ? 'border-emerald-300 bg-emerald-50/70'
-            : (activeProgress.totalRoster === 0 ? 'border-slate-200 bg-slate-50/70' : 'border-amber-300 bg-amber-50/50');
+          const isLoadingPractice = isLoadingCurrentPracticeClass;
+          const cardTone = isLoadingPractice
+            ? 'border-amber-300 bg-amber-50/50'
+            : (activeProgress.isClassComplete
+                ? 'border-emerald-300 bg-emerald-50/70'
+                : (activeProgress.totalRoster === 0 ? 'border-slate-200 bg-slate-50/70' : 'border-amber-300 bg-amber-50/50'));
 
           return (
             <div className={`no-print print:hidden rounded-2xl border p-4 space-y-3 text-xs ${cardTone}`}>
@@ -755,142 +771,155 @@ export default function PrintTab() {
                 </div>
               </div>
 
-              {activeProgress.totalRoster > 0 && (
-                <>
-                  <div className="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden flex">
-                    {completedPct > 0 && (
-                      <div
-                        className="bg-emerald-500 h-full transition-all"
-                        style={{ width: `${completedPct}%` }}
-                        title={`Đủ bài: ${activeProgress.completedCount} HS`}
-                      />
-                    )}
-                    {incompletePct > 0 && (
-                      <div
-                        className="bg-amber-400 h-full transition-all"
-                        style={{ width: `${incompletePct}%` }}
-                        title={`Đang thiếu lượt: ${activeProgress.incompleteCount} HS`}
-                      />
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold">
-                        Đủ bài: {activeProgress.completedCount}/{activeProgress.totalRoster} HS
-                      </span>
-                      {printType === 'practice' && activePeriod === 'final' && (
-                        <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">
-                          Thiếu lượt: {activeProgress.incompleteCount} HS
-                        </span>
-                      )}
-                      <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-900 font-bold">
-                        Chưa nộp: {activeProgress.notSubmittedCount} HS
-                      </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setProgressFilter('all')}
-                        className={`px-2.5 py-1 rounded-lg border font-bold transition ${
-                          progressFilter === 'all'
-                            ? 'bg-slate-800 text-white border-slate-900'
-                            : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
-                        }`}
-                      >
-                        Tất cả ({allFilterCount})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setProgressFilter('pending')}
-                        className={`px-2.5 py-1 rounded-lg border font-bold transition ${
-                          progressFilter === 'pending'
-                            ? 'bg-rose-600 text-white border-rose-700'
-                            : 'bg-white hover:bg-rose-50 text-rose-800 border-rose-300'
-                        }`}
-                      >
-                        ⚠️ Chưa đủ bài ({activeProgress.pendingCount} HS)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setProgressFilter('complete')}
-                        className={`px-2.5 py-1 rounded-lg border font-bold transition ${
-                          progressFilter === 'complete'
-                            ? 'bg-emerald-600 text-white border-emerald-700'
-                            : 'bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300'
-                        }`}
-                      >
-                        ✅ Đã đủ bài ({activeProgress.completedCount} HS)
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={showMissingInTable}
-                        onClick={() => setShowMissingInTable(v => !v)}
-                        className={`px-2.5 py-1 rounded-lg border font-bold transition ${
-                          showMissingInTable
-                            ? 'bg-indigo-600 text-white border-indigo-700'
-                            : 'bg-white hover:bg-indigo-50 text-indigo-800 border-indigo-300'
-                        }`}
-                      >
-                        👥 {showMissingInTable ? 'Ẩn HS chưa nộp' : 'Hiện HS chưa nộp trong bảng'} ({activeProgress.notSubmittedCount} HS)
-                      </button>
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {!activeProgress.isClassComplete && activeProgress.totalRoster > 0 && (
-                <div className="space-y-2">
-                  {activeProgress.notSubmitted.length > 0 && (
-                    <div className="rounded-xl border border-rose-200 bg-white/90 px-3 py-2 space-y-1">
-                      <div className="font-bold text-rose-800 text-[11px]">
-                        ❌ Chưa nộp bài ({activeProgress.notSubmitted.length} HS):
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {activeProgress.notSubmitted.map(st => (
-                          <span
-                            key={st.studentId || st.fullName}
-                            className="inline-block px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-900 text-[11px] font-medium"
-                          >
-                            {st.stt ? `${st.stt}. ` : ''}{st.fullName} ({st.studentId})
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {printType === 'practice' && activePeriod === 'final' && activeProgress.incomplete.length > 0 && (
-                    <div className="rounded-xl border border-amber-200 bg-white/90 px-3 py-2 space-y-1">
-                      <div className="font-bold text-amber-900 text-[11px]">
-                        ⏳ Đang thiếu lượt ({activeProgress.incomplete.length} HS):
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {activeProgress.incomplete.map(st => (
-                          <span
-                            key={st.studentId || st.fullName}
-                            className="inline-block px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-950 text-[11px] font-medium"
-                          >
-                            {st.stt ? `${st.stt}. ` : ''}{st.fullName} ({st.studentId} • {st.validCount}/{st.requiredAttempts})
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {activeProgress.unmatched.length > 0 && (
-                    <div className="rounded-xl border border-slate-200 bg-white/90 px-3 py-2 text-[11px] text-slate-700">
-                      <span className="font-bold text-slate-800">⚠️ Ngoài danh sách lớp ({activeProgress.unmatched.length} HS): </span>
-                      {activeProgress.unmatched.map(u => `${u.fullName || 'Không tên'} (${u.studentId || '—'})`).join(', ')}
-                    </div>
-                  )}
+              {isLoadingPractice ? (
+                <div className="rounded-xl border border-amber-200 bg-white/90 px-3 py-2.5 text-xs font-medium text-amber-950">
+                  ⏳ Đang tải đủ các lượt làm của Lớp {printClass} từ máy chủ ({loadedClassesList.length}/{cloudStatus?.practiceTotalClasses || 15} lớp đã tải)…
                 </div>
+              ) : (
+                <>
+                  {activeProgress.totalRoster > 0 && (
+                    <>
+                      <div className="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden flex">
+                        {completedPct > 0 && (
+                          <div
+                            className="bg-emerald-500 h-full transition-all"
+                            style={{ width: `${completedPct}%` }}
+                            title={`Đủ bài: ${activeProgress.completedCount} HS`}
+                          />
+                        )}
+                        {incompletePct > 0 && (
+                          <div
+                            className="bg-amber-400 h-full transition-all"
+                            style={{ width: `${incompletePct}%` }}
+                            title={`Đang thiếu lượt: ${activeProgress.incompleteCount} HS`}
+                          />
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-bold">
+                            Đủ bài: {activeProgress.completedCount}/{activeProgress.totalRoster} HS
+                          </span>
+                          {printType === 'practice' && activePeriod === 'final' && (
+                            <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold">
+                              Thiếu lượt: {activeProgress.incompleteCount} HS
+                            </span>
+                          )}
+                          <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-900 font-bold">
+                            Chưa nộp: {activeProgress.notSubmittedCount} HS
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setProgressFilter('all')}
+                            className={`px-2.5 py-1 rounded-lg border font-bold transition ${
+                              progressFilter === 'all'
+                                ? 'bg-slate-800 text-white border-slate-900'
+                                : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                            }`}
+                          >
+                            Tất cả ({allFilterCount})
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setProgressFilter('pending')}
+                            className={`px-2.5 py-1 rounded-lg border font-bold transition ${
+                              progressFilter === 'pending'
+                                ? 'bg-rose-600 text-white border-rose-700'
+                                : 'bg-white hover:bg-rose-50 text-rose-800 border-rose-300'
+                            }`}
+                          >
+                            ⚠️ Chưa đủ bài ({activeProgress.pendingCount} HS)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setProgressFilter('complete')}
+                            className={`px-2.5 py-1 rounded-lg border font-bold transition ${
+                              progressFilter === 'complete'
+                                ? 'bg-emerald-600 text-white border-emerald-700'
+                                : 'bg-white hover:bg-emerald-50 text-emerald-800 border-emerald-300'
+                            }`}
+                          >
+                            ✅ Đã đủ bài ({activeProgress.completedCount} HS)
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={showMissingInTable}
+                            onClick={() => setShowMissingInTable(v => !v)}
+                            className={`px-2.5 py-1 rounded-lg border font-bold transition ${
+                              showMissingInTable
+                                ? 'bg-indigo-600 text-white border-indigo-700'
+                                : 'bg-white hover:bg-indigo-50 text-indigo-800 border-indigo-300'
+                            }`}
+                          >
+                            👥 {showMissingInTable ? 'Ẩn HS chưa nộp' : 'Hiện HS chưa nộp trong bảng'} ({activeProgress.notSubmittedCount} HS)
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {!activeProgress.isClassComplete && activeProgress.totalRoster > 0 && (
+                    <div className="space-y-2">
+                      {activeProgress.notSubmitted.length > 0 && (
+                        <div className="rounded-xl border border-rose-200 bg-white/90 px-3 py-2 space-y-1">
+                          <div className="font-bold text-rose-800 text-[11px]">
+                            ❌ Chưa nộp bài ({activeProgress.notSubmitted.length} HS):
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {activeProgress.notSubmitted.map(st => (
+                              <span
+                                key={st.studentId || st.fullName}
+                                className="inline-block px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-900 text-[11px] font-medium"
+                              >
+                                {st.stt ? `${st.stt}. ` : ''}{st.fullName} ({st.studentId})
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {printType === 'practice' && activePeriod === 'final' && activeProgress.incomplete.length > 0 && (
+                        <div className="rounded-xl border border-amber-200 bg-white/90 px-3 py-2 space-y-1">
+                          <div className="font-bold text-amber-900 text-[11px]">
+                            ⏳ Đang thiếu lượt ({activeProgress.incomplete.length} HS):
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {activeProgress.incomplete.map(st => (
+                              <span
+                                key={st.studentId || st.fullName}
+                                className="inline-block px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-950 text-[11px] font-medium"
+                              >
+                                {st.stt ? `${st.stt}. ` : ''}{st.fullName} ({st.studentId} • {st.validCount}/{st.requiredAttempts})
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {activeProgress.unmatched.length > 0 && (
+                        <div className="rounded-xl border border-slate-200 bg-white/90 px-3 py-2 text-[11px] text-slate-700">
+                          <span className="font-bold text-slate-800">⚠️ Ngoài danh sách lớp ({activeProgress.unmatched.length} HS): </span>
+                          {activeProgress.unmatched.map(u => `${u.fullName || 'Không tên'} (${u.studentId || '—'})`).join(', ')}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
 
               {showAllClassesOverview && (
                 <div className="rounded-xl border border-slate-300 bg-white overflow-hidden">
-                  <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 font-bold text-slate-800 text-[11px]">
-                    🏫 Tổng Quan Tiến Độ Toàn Trường (15 Lớp — {printType === 'exam' ? 'Thi' : 'Ôn tập'} {activePeriod === 'final' ? 'CK1' : 'GK1'})
+                  <div className="px-3 py-2 bg-slate-100 border-b border-slate-200 font-bold text-slate-800 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                    <span>🏫 Tổng Quan Tiến Độ Toàn Trường (15 Lớp — {printType === 'exam' ? 'Thi' : 'Ôn tập'} {activePeriod === 'final' ? 'CK1' : 'GK1'})</span>
+                    {isLoadingOtherClasses && (
+                      <span className="font-medium text-amber-800">
+                        (Đang tải nền: {loadedClassesList.length}/{cloudStatus?.practiceTotalClasses || 15} lớp)
+                      </span>
+                    )}
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-[11px]">
@@ -910,6 +939,7 @@ export default function PrintTab() {
                       <tbody className="divide-y divide-slate-100">
                         {allClassesSummary.map(row => {
                           const isCurrent = row.className === printClass;
+                          const isRowWaiting = printType === 'practice' && isLoadingOtherClasses && !loadedClassesList.includes(row.className);
                           return (
                             <tr
                               key={row.className}
@@ -927,19 +957,23 @@ export default function PrintTab() {
                               </td>
                               <td className="py-1.5 px-2.5 text-center font-mono-code">{row.totalRoster} HS</td>
                               <td className="py-1.5 px-2.5 text-center font-mono-code text-emerald-700 font-bold">
-                                {row.completedCount}/{row.totalRoster}
+                                {isRowWaiting ? '—' : `${row.completedCount}/${row.totalRoster}`}
                               </td>
                               {printType === 'practice' && activePeriod === 'final' && (
                                 <td className="py-1.5 px-2.5 text-center font-mono-code text-amber-800">
-                                  {row.incompleteCount} HS
+                                  {isRowWaiting ? '—' : `${row.incompleteCount} HS`}
                                 </td>
                               )}
                               <td className="py-1.5 px-2.5 text-center font-mono-code text-rose-700">
-                                {row.notSubmittedCount} HS
+                                {isRowWaiting ? '—' : `${row.notSubmittedCount} HS`}
                               </td>
-                              <td className="py-1.5 px-2.5 text-center font-mono-code">{row.percentComplete}%</td>
+                              <td className="py-1.5 px-2.5 text-center font-mono-code">{isRowWaiting ? '—' : `${row.percentComplete}%`}</td>
                               <td className="py-1.5 px-2.5 text-center">
-                                {row.isClassComplete ? (
+                                {isRowWaiting ? (
+                                  <span className="inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 font-semibold">
+                                    ⏳ Đang tải...
+                                  </span>
+                                ) : row.isClassComplete ? (
                                   <span className="inline-block px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 font-bold">
                                     ✓ Đủ bài
                                   </span>

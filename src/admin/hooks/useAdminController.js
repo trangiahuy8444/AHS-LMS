@@ -62,7 +62,14 @@ export function useAdminController() {
   const [answerType, setAnswerType] = useState('practice'); // 'practice' | '101' | '102' | '103' | '104'
 
   // Print Gradebook Tab State
-  const [printClass, setPrintClass] = useState('8/19');
+  const [printClass, setPrintClass] = useState(() => {
+    try {
+      const saved = String(localStorage.getItem('ahs_admin_last_print_class_v1') || '').trim();
+      return /^\d{1,2}\/\d{1,2}$/.test(saved) ? saved : '8/19';
+    } catch {
+      return '8/19';
+    }
+  });
   const [printType, setPrintType] = useState('exam'); // 'exam' | 'practice'
   const [printPeriod, setPrintPeriod] = useState(config.examPeriod || 'final'); // 'midterm' | 'final'
   const [practiceSubs, setPracticeSubs] = useState([]);
@@ -391,6 +398,12 @@ export function useAdminController() {
   const { handleExportCSV, handleExportJSON, handleImportJSON, handleClearAllData, handleExportStudentHtml } = createExportActions(s);
   const { handleUploadExamBank, attemptDocRef, describeAttempt, handleLookupAttempt, handleGrantAttempt, handleResetAttempt, handleSaveMaxAttempts, handleToggleExamBankLock, handleToggleExamCode } = createExamBankActions(s);
   const { handleSaveExamConfig, handleSaveGoogleDriveUrl, handleTestGoogleDrive, handleSyncAllGoogleDrive, handleRetryPracticeSync, handleRebuildKttxSheets, handlePurgeExamData } = createSettingsActions(s);
+
+  useEffect(() => {
+    try {
+      if (printClass) localStorage.setItem('ahs_admin_last_print_class_v1', printClass);
+    } catch { /* ignore storage errors */ }
+  }, [printClass]);
 
   // Ô URL/token Google Drive hiện đúng giá trị đã lưu (nạp từ exam_secrets/drive sau khi trang mở)
   useEffect(() => {

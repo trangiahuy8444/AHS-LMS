@@ -31,6 +31,13 @@
     measurementId: "G-PY852P1S42"
   };
 
+  const PRACTICE_CLASSES = [
+    '8/19', '8/20', '8/21', '8/22', '8/23',
+    '9/20', '9/21', '9/22', '9/23', '9/24', '9/25', '9/26',
+    '10/14', '10/15', '10/16'
+  ];
+  const LAST_PRINT_CLASS_KEY = 'ahs_admin_last_print_class_v1';
+
   let app = null;
   let db = null;
   let analytics = null;
@@ -41,7 +48,10 @@
     lastSyncAt: null,
     practiceLoaded: false,
     practiceLoading: false,
-    practiceCount: 0
+    practiceCount: 0,
+    practiceLoadedClasses: [],
+    practiceLoadingClass: null,
+    practiceTotalClasses: PRACTICE_CLASSES.length
   };
 
   function updateStatus(updates) {
@@ -349,6 +359,145 @@
   let latestExamBank = null;
   let autoGradeDebounceTimer = null;
 
+  const practiceDocMap = new Map();
+  const loadedPracticeClasses = new Set();
+  const inFlightPracticeClasses = new Map();
+  let practiceFullSyncDone = false;
+  let practiceBgQueue = [];
+  let practiceBgStarted = false;
+
+  function toLightPracticeDoc(doc) {
+    const raw = (doc && typeof doc.data === 'function' ? doc.data() : doc) || {};
+    const { practiceSet, ...rest } = raw;
+    return practiceSet ? { ...rest, id: doc.id, _hasCloudPracticeSet: true } : { ...rest, id: doc.id };
+  }
+
+  function ingestPracticeDocs(docs, storage, deleteFn) {
+    const rows = Array.isArray(docs) ? docs : [];
+    rows.forEach((row) => {
+      if (row && row.id) practiceDocMap.set(row.id, row);
+    });
+    if (storage && typeof storage.processPracticeQueue === 'function') {
+      Promise.resolve(
+        storage.processPracticeQueue(rows, deleteFn, {
+          activeIds: new Set(practiceDocMap.keys()),
+          incremental: true
+        })
+      ).catch((err) => {
+        console.warn('[Firestore] Lỗi xử lý hàng chờ ôn tập:', err?.message || err);
+      });
+    }
+    updateStatus({
+      practiceCount: practiceDocMap.size,
+      practiceLoadedClasses: Array.from(loadedPracticeClasses),
+      lastSyncAt: new Date().toISOString()
+    });
+  }
+
+  async function loadPracticeClass(studentClass, { force = false } = {}) {
+    const storage = typeof window !== 'undefined' ? window.AsianSchoolStorage : null;
+    if (!db || !storage) return { loaded: false };
+    const cleanClass = String(studentClass || '').trim();
+    if (!cleanClass) return { loaded: false };
+    try {
+      localStorage.setItem(LAST_PRINT_CLASS_KEY, cleanClass);
+    } catch { /* ignore storage errors */ }
+
+    const practiceCol = db.collection('practice_results');
+    if (!practiceCol || typeof practiceCol.where !== 'function') return { loaded: false };
+    if (!force && (practiceFullSyncDone || loadedPracticeClasses.has(cleanClass))) {
+      return { loaded: true, cached: true };
+    }
+    if (inFlightPracticeClasses.has(cleanClass)) {
+      return inFlightPracticeClasses.get(cleanClass);
+    }
+
+    const qIdx = practiceBgQueue.indexOf(cleanClass);
+    if (qIdx !== -1) practiceBgQueue.splice(qIdx, 1);
+
+    const p = (async () => {
+      updateStatus({ practiceLoadingClass: cleanClass });
+      try {
+        let snap;
+        try {
+          snap = await practiceCol.where('studentClass', '==', cleanClass).get();
+        } catch {
+          await new Promise((r) => setTimeout(r, 600));
+          snap = await practiceCol.where('studentClass', '==', cleanClass).get();
+        }
+        const lightRows = [];
+        if (snap && typeof snap.forEach === 'function') {
+          snap.forEach((doc) => {
+            lightRows.push(toLightPracticeDoc(doc));
+          });
+        }
+        loadedPracticeClasses.add(cleanClass);
+        const deleteFn = (id) => db.collection('practice_results').doc(id).delete();
+        ingestPracticeDocs(lightRows, storage, deleteFn);
+        const allDone = PRACTICE_CLASSES.every((c) => loadedPracticeClasses.has(c));
+        if (allDone) {
+          practiceFullSyncDone = true;
+          updateStatus({
+            practiceLoading: false,
+            practiceLoaded: true,
+            practiceLoadingClass: null,
+            practiceLoadedClasses: Array.from(loadedPracticeClasses),
+            practiceCount: practiceDocMap.size
+          });
+        } else {
+          updateStatus({
+            practiceLoadingClass: syncStatus.practiceLoadingClass === cleanClass ? null : syncStatus.practiceLoadingClass,
+            practiceLoadedClasses: Array.from(loadedPracticeClasses),
+            practiceCount: practiceDocMap.size
+          });
+        }
+        return { loaded: true, count: lightRows.length };
+      } catch (err) {
+        console.warn(`[Firestore] Tải dữ liệu ôn tập lớp ${cleanClass} thất bại:`, err?.message || err);
+        updateStatus({
+          practiceLoadingClass: syncStatus.practiceLoadingClass === cleanClass ? null : syncStatus.practiceLoadingClass
+        });
+        return { loaded: false, error: err?.message || String(err) };
+      } finally {
+        inFlightPracticeClasses.delete(cleanClass);
+      }
+    })();
+
+    inFlightPracticeClasses.set(cleanClass, p);
+    return p;
+  }
+
+  async function runBackgroundPracticeLoader() {
+    if (practiceBgStarted) return;
+    practiceBgStarted = true;
+    const failedClasses = [];
+    while (practiceBgQueue.length > 0) {
+      const nextClass = practiceBgQueue.shift();
+      if (!nextClass || loadedPracticeClasses.has(nextClass) || inFlightPracticeClasses.has(nextClass)) continue;
+      const res = await loadPracticeClass(nextClass);
+      if (!res || !res.loaded) {
+        failedClasses.push(nextClass);
+      }
+      await new Promise((r) => setTimeout(r, 80));
+    }
+    if (failedClasses.length > 0) {
+      for (const retryClass of failedClasses) {
+        if (!loadedPracticeClasses.has(retryClass)) {
+          await loadPracticeClass(retryClass);
+          await new Promise((r) => setTimeout(r, 80));
+        }
+      }
+    }
+    practiceFullSyncDone = PRACTICE_CLASSES.every((c) => loadedPracticeClasses.has(c));
+    updateStatus({
+      practiceLoading: false,
+      practiceLoaded: practiceFullSyncDone,
+      practiceLoadingClass: null,
+      practiceLoadedClasses: Array.from(loadedPracticeClasses),
+      practiceCount: practiceDocMap.size
+    });
+  }
+
   function attachTeacherListeners() {
     const storage = window.AsianSchoolStorage;
     // Bài thi mới nộp: trang quản trị chấm trắc nghiệm ngay khi có đủ exam_bank (debounce 250ms gom cụm chấm đồng loạt)
@@ -431,69 +580,120 @@
     );
     migrateDriveSecret();
 
-    // Hàng chờ điểm ôn tập: trang quản trị đẩy lên Google Sheets rồi xóa
-    // Dùng snapshot.docChanges() và lược bỏ practiceSet nặng khỏi listener để tránh tràn RAM / crash tab Chrome.
-    let practiceInitialLoaded = false;
-    const practiceDocMap = new Map();
-    const toLightPracticeDoc = (doc) => {
-      const raw = doc.data() || {};
-      const { practiceSet, ...rest } = raw;
-      return practiceSet ? { ...rest, id: doc.id, _hasCloudPracticeSet: true } : { ...rest, id: doc.id };
-    };
-    updateStatus({ practiceLoading: true });
-    db.collection('practice_results').onSnapshot(
-      (snapshot) => {
-        if (!storage || !snapshot) return;
-        const deleteFn = (id) => db.collection('practice_results').doc(id).delete();
-        if (!practiceInitialLoaded || typeof snapshot.docChanges !== 'function') {
-          practiceInitialLoaded = true;
-          practiceDocMap.clear();
-          snapshot.forEach((doc) => {
-            practiceDocMap.set(doc.id, toLightPracticeDoc(doc));
+    // Hàng chờ điểm ôn tập: tải ưu tiên lớp đang chọn trước (~1-3s), sau đó tải nền từng lớp
+    // và gắn listener thời gian thực cho các lượt nộp mới nhất (< 60 phút) để tránh tải 80+ MB cùng lúc.
+    const practiceCol = db.collection('practice_results');
+    if (typeof practiceCol.where === 'function') {
+      const tailCutoffIso = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      try {
+        practiceCol.where('submittedAt', '>=', tailCutoffIso).onSnapshot(
+          (snapshot) => {
+            if (!storage || !snapshot) return;
+            const deltaRows = [];
+            let removedAny = false;
+            if (typeof snapshot.docChanges === 'function') {
+              snapshot.docChanges().forEach((change) => {
+                const doc = change.doc;
+                if (!doc) return;
+                if (change.type === 'removed') {
+                  if (practiceDocMap.delete(doc.id)) removedAny = true;
+                } else {
+                  const data = toLightPracticeDoc(doc);
+                  practiceDocMap.set(doc.id, data);
+                  deltaRows.push(data);
+                }
+              });
+            } else {
+              snapshot.forEach((doc) => {
+                const data = toLightPracticeDoc(doc);
+                practiceDocMap.set(doc.id, data);
+                deltaRows.push(data);
+              });
+            }
+            if (deltaRows.length > 0 || removedAny) {
+              ingestPracticeDocs(deltaRows, storage, (id) => db.collection('practice_results').doc(id).delete());
+            }
+          },
+          (error) => console.warn('[Firestore] Lắng nghe practice_results mới nhất thất bại:', error.message)
+        );
+      } catch (e) {
+        console.warn('[Firestore] Không gắn được listener practice_results mới nhất:', e.message);
+      }
+
+      let preferredClass = '';
+      try {
+        preferredClass = String(localStorage.getItem(LAST_PRINT_CLASS_KEY) || '').trim();
+      } catch {
+        preferredClass = '';
+      }
+      practiceBgQueue = PRACTICE_CLASSES.includes(preferredClass)
+        ? [preferredClass, ...PRACTICE_CLASSES.filter((c) => c !== preferredClass)]
+        : PRACTICE_CLASSES.slice();
+      updateStatus({
+        practiceLoading: true,
+        practiceLoaded: false,
+        practiceTotalClasses: PRACTICE_CLASSES.length
+      });
+      runBackgroundPracticeLoader();
+    } else {
+      let practiceInitialLoaded = false;
+      updateStatus({ practiceLoading: true });
+      practiceCol.onSnapshot(
+        (snapshot) => {
+          if (!storage || !snapshot) return;
+          const deleteFn = (id) => db.collection('practice_results').doc(id).delete();
+          if (!practiceInitialLoaded || typeof snapshot.docChanges !== 'function') {
+            practiceInitialLoaded = true;
+            practiceDocMap.clear();
+            snapshot.forEach((doc) => {
+              practiceDocMap.set(doc.id, toLightPracticeDoc(doc));
+            });
+            storage.processPracticeQueue(Array.from(practiceDocMap.values()), deleteFn, {
+              activeIds: new Set(practiceDocMap.keys()),
+              incremental: false
+            });
+            updateStatus({
+              practiceLoading: false,
+              practiceLoaded: true,
+              practiceLoadedClasses: PRACTICE_CLASSES.slice(),
+              practiceCount: practiceDocMap.size,
+              lastSyncAt: new Date().toISOString()
+            });
+            return;
+          }
+          const deltaRows = [];
+          let changed = false;
+          snapshot.docChanges().forEach((change) => {
+            const doc = change.doc;
+            if (!doc) return;
+            if (change.type === 'removed') {
+              if (practiceDocMap.delete(doc.id)) changed = true;
+            } else {
+              const data = toLightPracticeDoc(doc);
+              practiceDocMap.set(doc.id, data);
+              deltaRows.push(data);
+              changed = true;
+            }
           });
-          storage.processPracticeQueue(Array.from(practiceDocMap.values()), deleteFn, {
+          if (!changed) return;
+          storage.processPracticeQueue(deltaRows, deleteFn, {
             activeIds: new Set(practiceDocMap.keys()),
-            incremental: false
+            incremental: true
           });
           updateStatus({
             practiceLoading: false,
             practiceLoaded: true,
+            practiceLoadedClasses: PRACTICE_CLASSES.slice(),
             practiceCount: practiceDocMap.size,
             lastSyncAt: new Date().toISOString()
           });
-          return;
+        },
+        (error) => {
+          console.warn('[Firestore] Lắng nghe practice_results thất bại:', error.message);
+          updateStatus({ practiceLoading: false, lastError: error.message });
         }
-        const deltaRows = [];
-        let changed = false;
-        snapshot.docChanges().forEach((change) => {
-          const doc = change.doc;
-          if (!doc) return;
-          if (change.type === 'removed') {
-            if (practiceDocMap.delete(doc.id)) changed = true;
-          } else {
-            const data = toLightPracticeDoc(doc);
-            practiceDocMap.set(doc.id, data);
-            deltaRows.push(data);
-            changed = true;
-          }
-        });
-        if (!changed) return;
-        storage.processPracticeQueue(deltaRows, deleteFn, {
-          activeIds: new Set(practiceDocMap.keys()),
-          incremental: true
-        });
-        updateStatus({
-          practiceLoading: false,
-          practiceLoaded: true,
-          practiceCount: practiceDocMap.size,
-          lastSyncAt: new Date().toISOString()
-        });
-      },
-      (error) => {
-        console.warn('[Firestore] Lắng nghe practice_results thất bại:', error.message);
-        updateStatus({ practiceLoading: false, lastError: error.message });
-      }
-    );
+      );
+    }
   }
 
   // Bản cũ lưu URL/token webhook trong exam_config công khai: chuyển sang exam_secrets/drive rồi xóa khỏi exam_config
@@ -1830,7 +2030,7 @@
       }
     };
 
-    window.AsianSchoolCloud = { recordTeacherReminder, watchTeacherReminder, startExam, submitExam, loadExam, loadPracticeDeck, reportViolation, watchAttempt, setAttemptLock, extendExamTime, watchSubmission, confirmSubmissionScore, lookupSubmissionForReview, saveExamDraftToCloud };
+    window.AsianSchoolCloud = { recordTeacherReminder, watchTeacherReminder, startExam, submitExam, loadExam, loadPracticeDeck, loadPracticeClass, reportViolation, watchAttempt, setAttemptLock, extendExamTime, watchSubmission, confirmSubmissionScore, lookupSubmissionForReview, saveExamDraftToCloud };
 
     const pathname = (window.location && window.location.pathname) || '';
     const isStudentPortal = pathname.includes('/test');

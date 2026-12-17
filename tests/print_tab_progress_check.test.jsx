@@ -14,6 +14,9 @@ import {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  if (typeof window !== 'undefined' && 'AsianSchoolCloud' in window) {
+    delete window.AsianSchoolCloud;
+  }
 });
 
 function makeValidPracticeAttempts(roster, countForAll = 4, overridesById = {}) {
@@ -247,29 +250,53 @@ describe('PrintTab Progress Check UI', () => {
     expect(screen.getByText('📊 Kiểm Tra Tiến Độ Lớp 8/19')).toBeTruthy();
   });
 
-  it('Hiển thị trạng thái ✅ ĐÃ LÀM ĐỦ BÀI khi 100% sĩ số đủ lượt và cảnh báo khi Firestore đang tải', () => {
+  it('Ưu tiên tải lớp đang chọn, ẩn số thiếu giả khi đang tải và hiện đủ ngay khi lớp đó xong dù 14 lớp khác còn đang tải nền', () => {
     const roster922 = getStudentsByClass('9/22');
     const fullAttempts = makeValidPracticeAttempts(roster922, 4);
+    const loadPracticeClass = vi.fn().mockResolvedValue({ loaded: true });
+    window.AsianSchoolCloud = { loadPracticeClass };
 
     const { rerender } = render(
       <ProgressHarness
         initialClass="9/22"
-        practiceAttempts={fullAttempts}
-        cloudStatus={{ connected: true, practiceLoading: true, practiceLoaded: false }}
+        practiceAttempts={fullAttempts.slice(0, 1)}
+        cloudStatus={{
+          connected: true,
+          practiceLoading: true,
+          practiceLoaded: false,
+          practiceLoadedClasses: [],
+          practiceTotalClasses: 15
+        }}
       />
     );
-    expect(screen.getByText(/Đang tải toàn bộ dữ liệu lượt ôn tập từ máy chủ Firestore/i)).toBeTruthy();
+    expect(loadPracticeClass).toHaveBeenCalledWith('9/22');
+    expect(screen.getByText(/Đang ưu tiên tải dữ liệu ôn tập Lớp 9\/22 từ máy chủ Firestore/i)).toBeTruthy();
     expect(screen.getByText('⏳ Đang tải từ máy chủ...')).toBeTruthy();
+    expect(screen.queryByText(/Đang thiếu lượt/i)).toBeNull();
+    expect(screen.queryByText(/❌ Chưa nộp bài/i)).toBeNull();
 
+    // Lớp 9/22 vừa tải xong dù 14 lớp kia vẫn đang tải nền -> hiển thị đủ ngay, tắt banner
     rerender(
       <ProgressHarness
         initialClass="9/22"
         practiceAttempts={fullAttempts}
-        cloudStatus={{ connected: true, practiceLoading: false, practiceLoaded: true }}
+        cloudStatus={{
+          connected: true,
+          practiceLoading: true,
+          practiceLoaded: false,
+          practiceLoadedClasses: ['9/22'],
+          practiceTotalClasses: 15
+        }}
       />
     );
-    expect(screen.queryByText(/Đang tải toàn bộ dữ liệu lượt ôn tập/i)).toBeNull();
+    expect(screen.queryByText(/Đang ưu tiên tải dữ liệu ôn tập Lớp 9\/22/i)).toBeNull();
     expect(screen.getByText('✅ ĐÃ LÀM ĐỦ BÀI (22/22 HS • 100%)')).toBeTruthy();
+
+    // Tổng quan 15 lớp lúc đang tải nền: lớp 9/22 hiện ✓ Đủ bài, các lớp chưa tải hiện ⏳ Đang tải...
+    fireEvent.click(screen.getByRole('button', { name: /Tổng quan 15 lớp/i }));
+    expect(screen.getByText(/Đang tải nền: 1\/15 lớp/i)).toBeTruthy();
+    expect(screen.getByText('✓ Đủ bài')).toBeTruthy();
+    expect(screen.getAllByText('⏳ Đang tải...').length).toBe(14);
   });
 
   it('Kiểm tra tiến độ hoạt động cho chế độ Thi Chính Thức (exam)', () => {

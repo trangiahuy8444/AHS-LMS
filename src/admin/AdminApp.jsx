@@ -53,7 +53,11 @@ function AdminApp() {
               <div>
                 <h1 className="font-bold text-blue-950 text-sm">AHS-LMS · Quản trị</h1>
                 <p className={`text-xs ${cloudStatus?.connected ? 'text-emerald-700' : 'text-amber-700'}`}>
-                  {cloudStatus?.connected ? 'Đang đồng bộ' : 'Chưa kết nối máy chủ'}
+                  {cloudStatus?.connected
+                    ? (cloudStatus?.practiceLoading && !cloudStatus?.practiceLoaded
+                        ? `Đang tải ôn tập (${Array.isArray(cloudStatus?.practiceLoadedClasses) ? cloudStatus.practiceLoadedClasses.length : 0}/${cloudStatus?.practiceTotalClasses || 15} lớp)`
+                        : 'Đang đồng bộ')
+                    : 'Chưa kết nối máy chủ'}
                 </p>
               </div>
             </div>
