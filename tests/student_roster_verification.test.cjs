@@ -77,6 +77,9 @@ test('Xác thực 2 lớp danh tính học sinh từ Roster chuẩn Asian School
   const s1016 = getStudentsByClass('10/16');
   const lucGiaHan = s1016.find(s => s.fullName === 'Lục Gia Hân');
   assert.ok(lucGiaHan);
+  assert.equal(lucGiaHan.studentId, '01170064');
+  assert.equal(verifyStudentLms(lucGiaHan, '01170064'), true);
+  assert.equal(verifyStudentLms(lucGiaHan, '01-17-0064'), true);
   assert.equal(verifyStudentLms(lucGiaHan, 'giahan_mary@gmail.com'), true);
   assert.equal(verifyStudentLms(lucGiaHan, '20992'), true);
 

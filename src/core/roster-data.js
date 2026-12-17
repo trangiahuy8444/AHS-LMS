@@ -2320,9 +2320,9 @@ export const ROSTER_BY_CLASS = {
     {
       "stt": 8,
       "fullName": "Lục Gia Hân",
-      "studentId": "20992",
+      "studentId": "01170064",
       "loginId": "giahan_mary@gmail.com",
-      "sisId": "",
+      "sisId": "01-17-0064",
       "canvasUserId": "20992"
     },
     {
